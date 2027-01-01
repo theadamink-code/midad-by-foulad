@@ -561,7 +561,12 @@ void EpubReaderActivity::openDictionaryWordSelect() {
     startActivityForResult(
         std::make_unique<DictionaryWordSelectActivity>(renderer, mappedInput, std::move(page),
                                                        SETTINGS.getReaderFontId(), marginLeft, marginTop),
-        [this](const ActivityResult&) { requestUpdate(); });
+        [this](const ActivityResult&) {
+          // The release after the long press was used up over there. Only a press that
+          // is still down (the one that closed a definition) has a release to skip here.
+          ignoreNextConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
+          requestUpdate();
+        });
   } else {
     requestUpdate();
   }

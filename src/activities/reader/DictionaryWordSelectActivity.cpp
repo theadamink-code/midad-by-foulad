@@ -2,7 +2,6 @@
 
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
-#include <HalGPIO.h>
 #include <I18n.h>
 #include <ScriptDetector.h>
 
@@ -33,9 +32,23 @@ void DictionaryWordSelectActivity::onEnter() {
   mergeHyphenatedWords();
   if (!rows.empty()) {
     currentRow = std::min<int>(static_cast<int>(rows.size()) / 3, static_cast<int>(rows.size()) - 1);
-    currentWordInRow = 0;
+    currentWordInRow = rowIsRtl(currentRow) ? static_cast<int>(rows[currentRow].wordIndices.size()) - 1 : 0;
   }
+  noteHeldButtons();
   requestUpdate();
+}
+
+void DictionaryWordSelectActivity::noteHeldButtons() {
+  confirmHeldOver = mappedInput.isPressed(MappedInputManager::Button::Confirm);
+  backHeldOver = mappedInput.isPressed(MappedInputManager::Button::Back);
+}
+
+bool DictionaryWordSelectActivity::rowIsRtl(const int row) const {
+  const auto& indices = rows[row].wordIndices;
+  const auto arabic = std::count_if(indices.begin(), indices.end(), [this](const int index) {
+    return ScriptDetector::containsArabic(words[index].text.c_str());
+  });
+  return arabic * 2 > static_cast<std::ptrdiff_t>(indices.size());
 }
 
 void DictionaryWordSelectActivity::onExit() {
@@ -184,12 +197,13 @@ void DictionaryWordSelectActivity::moveWord(const int delta) {
     --currentWordInRow;
   } else if (delta > 0 && currentWordInRow + 1 < wordCount) {
     ++currentWordInRow;
-  } else if (delta < 0) {
-    currentRow = (currentRow + rowCount - 1) % rowCount;
-    currentWordInRow = static_cast<int>(rows[currentRow].wordIndices.size()) - 1;
   } else {
-    currentRow = (currentRow + 1) % rowCount;
-    currentWordInRow = 0;
+    // Past the edge: continue in reading order, so Left runs on to the next line in
+    // Arabic and back to the previous one in English.
+    const bool forward = (delta > 0) != rowIsRtl(currentRow);
+    currentRow = (currentRow + (forward ? 1 : rowCount - 1)) % rowCount;
+    const bool rightmost = forward == rowIsRtl(currentRow);
+    currentWordInRow = rightmost ? static_cast<int>(rows[currentRow].wordIndices.size()) - 1 : 0;
   }
   updateSelectionHighlight();
 }
@@ -416,6 +430,7 @@ void DictionaryWordSelectActivity::lookupSelectedWord() {
                                finish();
                                return;
                              }
+                             noteHeldButtons();
                              requestUpdate();
                            });
     return;
@@ -431,6 +446,7 @@ void DictionaryWordSelectActivity::lookupSelectedWord() {
             finish();
             return;
           }
+          noteHeldButtons();
           requestUpdate();
         });
     return;
@@ -461,14 +477,21 @@ void DictionaryWordSelectActivity::lookupSelectedWord() {
 }
 
 void DictionaryWordSelectActivity::loop() {
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+  const bool confirmReleased = mappedInput.wasReleased(MappedInputManager::Button::Confirm);
+  const bool backReleased = mappedInput.wasReleased(MappedInputManager::Button::Back);
+  const bool ignoreConfirm = confirmHeldOver;
+  const bool ignoreBack = backHeldOver;
+  confirmHeldOver = confirmHeldOver && mappedInput.isPressed(MappedInputManager::Button::Confirm);
+  backHeldOver = backHeldOver && mappedInput.isPressed(MappedInputManager::Button::Back);
+
+  if (backReleased && !ignoreBack) {
     ActivityResult result;
     result.isCancelled = true;
     setResult(std::move(result));
     finish();
     return;
   }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+  if (confirmReleased && !ignoreConfirm) {
     lookupSelectedWord();
     return;
   }
@@ -508,23 +531,9 @@ void DictionaryWordSelectActivity::render(RenderLock&&) {
     renderer.drawCenteredText(UI_10_FONT_ID, renderer.getScreenHeight() / 2, tr(STR_LOOKUP_EMPTY_PAGE));
   }
 
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const int sideBackgroundWidth = metrics.sideButtonHintsWidth + 8;
-  const int sideBackgroundHeight = 168;
-  if (gpio.deviceIsX3()) {
-    constexpr int sideY = 151;
-    renderer.fillRect(0, sideY, sideBackgroundWidth, sideBackgroundHeight / 2, false);
-    renderer.fillRect(renderer.getScreenWidth() - sideBackgroundWidth, sideY, sideBackgroundWidth,
-                      sideBackgroundHeight / 2, false);
-  } else {
-    const int sideY = std::min(341, std::max(0, renderer.getScreenHeight() - sideBackgroundHeight - 4));
-    renderer.fillRect(renderer.getScreenWidth() - sideBackgroundWidth, sideY, sideBackgroundWidth, sideBackgroundHeight,
-                      false);
-  }
-
+  // No side-button labels here: they would cover words that can be looked up.
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-  GUI.drawSideButtonHints(renderer, tr(STR_DIR_UP), tr(STR_DIR_DOWN));
 
   storeSelectionBaseRegions();
   prewarmCurrentSelectionText();
