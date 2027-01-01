@@ -130,10 +130,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // The LATIN reading font size is a point size (fontPointSize below), not this
   // enum -- see ReaderFontSizes.h. This enum survives ONLY because arabicFontSize
   // / bookArabicFontSize still use it (the Arabic size picker stays a fixed
-  // 4-slot SMALL/MEDIUM/LARGE/EXTRA_LARGE choice). Legacy 1.4-and-earlier files
+  // 5-slot SMALL..XX_LARGE choice). Legacy 1.4-and-earlier files
   // stored the Latin size in this same 0..3 shape too; fromJson() folds that
   // range up into a point size (see LEGACY_FONT_SIZE_MAX).
-  enum FONT_SIZE { SMALL = 0, MEDIUM = 1, LARGE = 2, EXTRA_LARGE = 3, FONT_SIZE_COUNT };
+  enum FONT_SIZE { SMALL = 0, MEDIUM = 1, LARGE = 2, EXTRA_LARGE = 3, XX_LARGE = 4, FONT_SIZE_COUNT };
   static constexpr uint8_t LEGACY_FONT_SIZE_MAX = 3;
   static constexpr uint8_t DEFAULT_FONT_POINT_SIZE = 14;
   // Arabic reading-font family options (built-in only; SD card fonts use

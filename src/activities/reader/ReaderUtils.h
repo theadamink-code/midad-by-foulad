@@ -5,9 +5,13 @@
 #include <HalGPIO.h>
 #include <HalTiltSensor.h>
 #include <Logging.h>
+#include <ScriptDetector.h>
 #ifndef SIMULATOR
 #include <components/bars/tap-zones.h>
 #endif
+
+#include <algorithm>
+#include <string>
 
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
@@ -52,20 +56,38 @@ struct PageTurnResult {
   bool fromTilt;
 };
 
+inline bool isArabicScriptLanguage(const std::string& lang) {
+  return lang.rfind("ar", 0) == 0 || lang.rfind("fa", 0) == 0 || lang.rfind("ur", 0) == 0;
+}
+
+// A title mixing both scripts is usually a Latin-script book naming an Arabic work, so the
+// title decides only when it has no Latin letters.
+inline bool isRightToLeftBook(const std::string& title, const std::string& lang) {
+  if (isArabicScriptLanguage(lang)) return true;
+  const bool hasLatin = std::any_of(title.begin(), title.end(),
+                                    [](const char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); });
+  return !hasLatin && ScriptDetector::containsArabic(title.c_str());
+}
+
 // Side buttons turn the page when let go, because holding one opens a tool instead.
-inline PageTurnResult detectPageTurn(const MappedInputManager& input) {
+// rightToLeft swaps the two directions of the side and front buttons; tilt and the
+// power button keep theirs.
+inline PageTurnResult detectPageTurn(const MappedInputManager& input, const bool rightToLeft) {
+  using Button = MappedInputManager::Button;
   const bool usePress = SETTINGS.longPressButtonBehavior == SETTINGS.OFF;
   const bool tiltNext = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedForward();
   const bool tiltPrev = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedBack();
-  const bool swapFront = input.isNavDirectionSwapped();
-  const auto prevButton = swapFront ? MappedInputManager::Button::Right : MappedInputManager::Button::Left;
-  const auto nextButton = swapFront ? MappedInputManager::Button::Left : MappedInputManager::Button::Right;
-  const bool prev = tiltPrev || input.wasReleased(MappedInputManager::Button::PageBack) ||
-                    (usePress ? input.wasPressed(prevButton) : input.wasReleased(prevButton));
+  const bool swapFront = input.isNavDirectionSwapped() != rightToLeft;
+  const Button frontPrev = swapFront ? Button::Right : Button::Left;
+  const Button frontNext = swapFront ? Button::Left : Button::Right;
+  const Button sidePrev = rightToLeft ? Button::PageForward : Button::PageBack;
+  const Button sideNext = rightToLeft ? Button::PageBack : Button::PageForward;
   const bool powerTurn =
       SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::PAGE_TURN && input.wasShortPowerClick();
-  const bool next = tiltNext || powerTurn || input.wasReleased(MappedInputManager::Button::PageForward) ||
-                    (usePress ? input.wasPressed(nextButton) : input.wasReleased(nextButton));
+  const bool prev = tiltPrev || input.wasReleased(sidePrev) ||
+                    (usePress ? input.wasPressed(frontPrev) : input.wasReleased(frontPrev));
+  const bool next = tiltNext || powerTurn || input.wasReleased(sideNext) ||
+                    (usePress ? input.wasPressed(frontNext) : input.wasReleased(frontNext));
   return {prev, next, tiltPrev || tiltNext};
 }
 

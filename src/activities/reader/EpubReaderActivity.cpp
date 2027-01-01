@@ -275,6 +275,8 @@ void EpubReaderActivity::onEnter() {
     return;
   }
 
+  rightToLeft = ReaderUtils::isRightToLeftBook(epub->getTitle(), epub->getLanguage());
+
   // Save current epub as last opened epub and add to recent books
   APP_STATE.openEpubPath = epub->getPath();
   APP_STATE.saveToFile();
@@ -477,9 +479,8 @@ void EpubReaderActivity::openReaderMenu() {
   // the English ones. Title script is the primary signal (dc:language metadata
   // is often missing or wrong in Arabic EPUBs); Arabic-script language codes
   // cover Arabic-titled books published under a Latin title.
-  const std::string& lang = epub->getLanguage();
-  const bool isArabicBook = ScriptDetector::containsArabic(epub->getTitle().c_str()) || lang.rfind("ar", 0) == 0 ||
-                            lang.rfind("fa", 0) == 0 || lang.rfind("ur", 0) == 0;
+  const bool isArabicBook = ScriptDetector::containsArabic(epub->getTitle().c_str()) ||
+                            ReaderUtils::isArabicScriptLanguage(epub->getLanguage());
   startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
                              renderer, mappedInput, epub.get(), currentSpineIndex, currentPage, totalPages,
                              bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
@@ -889,7 +890,7 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  auto [prevTriggered, nextTriggered, fromTilt] = ReaderUtils::detectPageTurn(mappedInput);
+  auto [prevTriggered, nextTriggered, fromTilt] = ReaderUtils::detectPageTurn(mappedInput, rightToLeft);
   prevTriggered = prevTriggered || touch.prev;
   nextTriggered = nextTriggered || touch.next;
   if (!prevTriggered && !nextTriggered) {

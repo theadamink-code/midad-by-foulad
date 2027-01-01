@@ -31,13 +31,13 @@ echo "#define SMALL_FONT_ID ($(id_for ./notosans_8_regular.h))"
 for size in 8 10 12; do
   echo "#define NOTOSANSARABIC_${size}_FONT_ID ($(id_for ./notosansarabic_${size}_regular.h))"
 done
-for size in 12 14 16 18; do
+for size in 12 14 16 18 24; do
   echo "#define NOTONASKHARABIC_${size}_FONT_ID ($(id_for ./notonaskharabic_${size}_regular.h))"
 done
-for size in 12 14 16 18; do
+for size in 12 14 16 18 24; do
   echo "#define UTHMANICHAFS_${size}_FONT_ID ($(id_for ./uthmanichafs_${size}_regular.h))"
 done
-for size in 8 10 12 14 16 18; do
+for size in 8 10 12 14 16 18 24; do
   echo "#define TAJAWAL_${size}_FONT_ID ($(id_for ./tajawal_${size}_regular.h))"
 done
 for size in 12 18; do

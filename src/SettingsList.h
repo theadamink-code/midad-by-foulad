@@ -337,9 +337,10 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
     // since the selectable point sizes depend on the active family (built-in
     // fixed set, or an SD family's actually-installed sizes), not a fixed enum.
     v.push_back(SettingInfo::Enum(StrId::STR_FONT_SIZE, nullptr, {}, "fontSize", StrId::STR_CAT_READER));
-    v.push_back(SettingInfo::Enum(StrId::STR_ARABIC_FONT_SIZE, &CrossPointSettings::arabicFontSize,
-                                  {StrId::STR_SMALL, StrId::STR_MEDIUM, StrId::STR_LARGE, StrId::STR_X_LARGE},
-                                  "arabicFontSize", StrId::STR_CAT_READER));
+    v.push_back(SettingInfo::Enum(
+        StrId::STR_ARABIC_FONT_SIZE, &CrossPointSettings::arabicFontSize,
+        {StrId::STR_SMALL, StrId::STR_MEDIUM, StrId::STR_LARGE, StrId::STR_X_LARGE, StrId::STR_XX_LARGE},
+        "arabicFontSize", StrId::STR_CAT_READER));
     v.push_back(SettingInfo::Enum(StrId::STR_LINE_SPACING, &CrossPointSettings::lineSpacing,
                                   {StrId::STR_TIGHT, StrId::STR_NORMAL, StrId::STR_WIDE, StrId::STR_EXTRA_WIDE},
                                   "lineSpacing", StrId::STR_CAT_READER));

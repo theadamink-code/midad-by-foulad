@@ -141,6 +141,8 @@ EpdFont notonaskharabic16RegularFont(&notonaskharabic_16_regular);
 EpdFontFamily notonaskharabic16FontFamily(&notonaskharabic16RegularFont);
 EpdFont notonaskharabic18RegularFont(&notonaskharabic_18_regular);
 EpdFontFamily notonaskharabic18FontFamily(&notonaskharabic18RegularFont);
+EpdFont notonaskharabic24RegularFont(&notonaskharabic_24_regular);
+EpdFontFamily notonaskharabic24FontFamily(&notonaskharabic24RegularFont);
 EpdFont notosansarabic8RegularFont(&notosansarabic_8_regular);
 EpdFontFamily notosansarabic8FontFamily(&notosansarabic8RegularFont);
 EpdFont notosansarabic10RegularFont(&notosansarabic_10_regular);
@@ -169,6 +171,8 @@ EpdFont uthmanichafs16RegularFont(&uthmanichafs_16_regular);
 EpdFontFamily uthmanichafs16FontFamily(&uthmanichafs16RegularFont);
 EpdFont uthmanichafs18RegularFont(&uthmanichafs_18_regular);
 EpdFontFamily uthmanichafs18FontFamily(&uthmanichafs18RegularFont);
+EpdFont uthmanichafs24RegularFont(&uthmanichafs_24_regular);
+EpdFontFamily uthmanichafs24FontFamily(&uthmanichafs24RegularFont);
 
 // Tajawal (Boutros International, OFL-licensed, from Google Fonts): a modern
 // geometric-sans reading option, alongside the two traditional book-printing
@@ -187,6 +191,8 @@ EpdFont tajawal16RegularFont(&tajawal_16_regular);
 EpdFontFamily tajawal16FontFamily(&tajawal16RegularFont);
 EpdFont tajawal18RegularFont(&tajawal_18_regular);
 EpdFontFamily tajawal18FontFamily(&tajawal18RegularFont);
+EpdFont tajawal24RegularFont(&tajawal_24_regular);
+EpdFontFamily tajawal24FontFamily(&tajawal24RegularFont);
 // Bold titles on the home and All books screens. Separate families rather than bold
 // faces of the two above, so book pages keep their measured layout.
 EpdFont tajawal12BoldFont(&tajawal_12_bold);
@@ -584,16 +590,19 @@ void setupDisplayAndFonts(bool seamless = false, bool uiOnlyFonts = false) {
   renderer.insertFont(NOTONASKHARABIC_14_FONT_ID, notonaskharabic14FontFamily);
   renderer.insertFont(NOTONASKHARABIC_16_FONT_ID, notonaskharabic16FontFamily);
   renderer.insertFont(NOTONASKHARABIC_18_FONT_ID, notonaskharabic18FontFamily);
+  renderer.insertFont(NOTONASKHARABIC_24_FONT_ID, notonaskharabic24FontFamily);
   renderer.insertFont(UTHMANICHAFS_12_FONT_ID, uthmanichafs12FontFamily);
   renderer.insertFont(UTHMANICHAFS_14_FONT_ID, uthmanichafs14FontFamily);
   renderer.insertFont(UTHMANICHAFS_16_FONT_ID, uthmanichafs16FontFamily);
   renderer.insertFont(UTHMANICHAFS_18_FONT_ID, uthmanichafs18FontFamily);
+  renderer.insertFont(UTHMANICHAFS_24_FONT_ID, uthmanichafs24FontFamily);
   renderer.insertFont(TAJAWAL_8_FONT_ID, tajawal8FontFamily);
   renderer.insertFont(TAJAWAL_10_FONT_ID, tajawal10FontFamily);
   renderer.insertFont(TAJAWAL_12_FONT_ID, tajawal12FontFamily);
   renderer.insertFont(TAJAWAL_14_FONT_ID, tajawal14FontFamily);
   renderer.insertFont(TAJAWAL_16_FONT_ID, tajawal16FontFamily);
   renderer.insertFont(TAJAWAL_18_FONT_ID, tajawal18FontFamily);
+  renderer.insertFont(TAJAWAL_24_FONT_ID, tajawal24FontFamily);
   renderer.insertFont(TAJAWAL_BOLD_12_FONT_ID, tajawal12BoldFontFamily);
   renderer.insertFont(TAJAWAL_BOLD_18_FONT_ID, tajawal18BoldFontFamily);
   renderer.insertFont(QURANCOMMON_18_FONT_ID, quranCommon18FontFamily);

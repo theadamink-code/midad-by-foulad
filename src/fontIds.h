@@ -17,16 +17,19 @@
 #define NOTONASKHARABIC_14_FONT_ID (1701151060)
 #define NOTONASKHARABIC_16_FONT_ID (-1686548986)
 #define NOTONASKHARABIC_18_FONT_ID (336760565)
+#define NOTONASKHARABIC_24_FONT_ID (-579480225)
 #define UTHMANICHAFS_12_FONT_ID (2104988178)
 #define UTHMANICHAFS_14_FONT_ID (1641055886)
 #define UTHMANICHAFS_16_FONT_ID (-1160315395)
 #define UTHMANICHAFS_18_FONT_ID (-413562682)
+#define UTHMANICHAFS_24_FONT_ID (1478638707)
 #define TAJAWAL_8_FONT_ID (-552090769)
 #define TAJAWAL_10_FONT_ID (63686576)
 #define TAJAWAL_12_FONT_ID (1572681632)
 #define TAJAWAL_14_FONT_ID (-1980536858)
 #define TAJAWAL_16_FONT_ID (-275170375)
 #define TAJAWAL_18_FONT_ID (2026391322)
+#define TAJAWAL_24_FONT_ID (809473809)
 #define TAJAWAL_BOLD_12_FONT_ID (2145403398)
 #define TAJAWAL_BOLD_18_FONT_ID (1218410636)
 #define QURANCOMMON_18_FONT_ID (-2088746209)
@@ -45,16 +48,19 @@ static_assert(SMALL_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(NOTOSANSARABIC_8_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(NOTOSANSARABIC_10_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(NOTOSANSARABIC_12_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(NOTONASKHARABIC_24_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(UTHMANICHAFS_12_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(UTHMANICHAFS_14_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(UTHMANICHAFS_16_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(UTHMANICHAFS_18_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(UTHMANICHAFS_24_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_8_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_10_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_12_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_14_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_16_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_18_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(TAJAWAL_24_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_BOLD_12_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_BOLD_18_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(QURANCOMMON_18_FONT_ID != 0, "Font ID collision with sentinel");

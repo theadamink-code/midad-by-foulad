@@ -27,8 +27,8 @@
 
 namespace {
 
-constexpr StrId kSizeLabels[CrossPointSettings::FONT_SIZE_COUNT] = {StrId::STR_SMALL, StrId::STR_MEDIUM,
-                                                                    StrId::STR_LARGE, StrId::STR_X_LARGE};
+constexpr StrId kSizeLabels[CrossPointSettings::FONT_SIZE_COUNT] = {
+    StrId::STR_SMALL, StrId::STR_MEDIUM, StrId::STR_LARGE, StrId::STR_X_LARGE, StrId::STR_XX_LARGE};
 constexpr StrId kSpacingLabels[CrossPointSettings::LINE_COMPRESSION_COUNT] = {StrId::STR_TIGHT, StrId::STR_NORMAL,
                                                                               StrId::STR_WIDE};
 constexpr StrId kAlignLabels[CrossPointSettings::PARAGRAPH_ALIGNMENT_COUNT] = {

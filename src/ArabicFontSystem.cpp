@@ -9,23 +9,24 @@
 
 namespace {
 // [family][size] -> font ID, for the built-in Arabic reading-font family at the
-// 4 reading sizes (12/14/16/18pt = Small/Medium/Large/X-Large). Order matches
+// 5 reading sizes (12/14/16/18/24pt = Small/Medium/Large/X-Large/XX-Large). Order matches
 // CrossPointSettings::ARABIC_FONT_FAMILY and FONT_SIZE.
 constexpr int
     kBuiltinArabicReadingFontIds[CrossPointSettings::ARABIC_FONT_FAMILY_COUNT][CrossPointSettings::FONT_SIZE_COUNT] = {
-        {NOTONASKHARABIC_12_FONT_ID, NOTONASKHARABIC_14_FONT_ID, NOTONASKHARABIC_16_FONT_ID,
-         NOTONASKHARABIC_18_FONT_ID},
+        {NOTONASKHARABIC_12_FONT_ID, NOTONASKHARABIC_14_FONT_ID, NOTONASKHARABIC_16_FONT_ID, NOTONASKHARABIC_18_FONT_ID,
+         NOTONASKHARABIC_24_FONT_ID},
         // Amiri's own glyph data was dropped long ago; the row stays and aliases Naskh
         // so a persisted AMIRI=1 keeps meaning a real Arabic book face.
-        {NOTONASKHARABIC_12_FONT_ID, NOTONASKHARABIC_14_FONT_ID, NOTONASKHARABIC_16_FONT_ID,
-         NOTONASKHARABIC_18_FONT_ID},
+        {NOTONASKHARABIC_12_FONT_ID, NOTONASKHARABIC_14_FONT_ID, NOTONASKHARABIC_16_FONT_ID, NOTONASKHARABIC_18_FONT_ID,
+         NOTONASKHARABIC_24_FONT_ID},
         // KFGQPC Uthmanic Hafs: the Madinah Mushaf's own typeface -- the Quran's
         // default reading face (per-book sidecar written at extraction; see
         // QuranBook::ensureExtracted).
-        {UTHMANICHAFS_12_FONT_ID, UTHMANICHAFS_14_FONT_ID, UTHMANICHAFS_16_FONT_ID, UTHMANICHAFS_18_FONT_ID},
+        {UTHMANICHAFS_12_FONT_ID, UTHMANICHAFS_14_FONT_ID, UTHMANICHAFS_16_FONT_ID, UTHMANICHAFS_18_FONT_ID,
+         UTHMANICHAFS_24_FONT_ID},
         // Tajawal (Boutros International, OFL-licensed): a modern geometric-sans
         // reading option, alongside the two traditional book-printing styles above.
-        {TAJAWAL_12_FONT_ID, TAJAWAL_14_FONT_ID, TAJAWAL_16_FONT_ID, TAJAWAL_18_FONT_ID},
+        {TAJAWAL_12_FONT_ID, TAJAWAL_14_FONT_ID, TAJAWAL_16_FONT_ID, TAJAWAL_18_FONT_ID, TAJAWAL_24_FONT_ID},
 };
 
 // One mapping scheme for both the built-in and SD-override cases: the three
@@ -43,10 +44,10 @@ constexpr int
 // SdCardFontManager::loadFamily() now takes a physical point size (the LATIN
 // reader's point-size migration -- see ReaderFontSizes.h), not a FONT_SIZE enum
 // slot. Arabic sizing is UNTOUCHED by that migration -- arabicFontSize /
-// effArabicFontSize() still return a SMALL/MEDIUM/LARGE/EXTRA_LARGE slot -- so
+// effArabicFontSize() still return a SMALL..XX_LARGE slot -- so
 // translate to the slot's target point size here rather than changing what
 // effArabicFontSize() returns. Matches kBuiltinArabicReadingFontIds' own column
-// order (12/14/16/18 = Small/Medium/Large/X-Large).
+// order (12/14/16/18/24).
 uint8_t arabicSizeEnumToPointSize(const uint8_t sizeEnum) {
   switch (sizeEnum) {
     case CrossPointSettings::SMALL:
@@ -55,6 +56,8 @@ uint8_t arabicSizeEnumToPointSize(const uint8_t sizeEnum) {
       return 16;
     case CrossPointSettings::EXTRA_LARGE:
       return 18;
+    case CrossPointSettings::XX_LARGE:
+      return 24;
     case CrossPointSettings::MEDIUM:
     default:
       return 14;
