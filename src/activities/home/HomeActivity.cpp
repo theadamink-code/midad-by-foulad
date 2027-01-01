@@ -18,6 +18,7 @@
 #include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 #include "reading/ReadingStatsStore.h"
+#include "util/BookTitleText.h"
 
 namespace {
 constexpr int kMargin = 18;
@@ -56,7 +57,8 @@ void HomeActivity::loadRows() {
     Row row;
     row.path = book.path;
     row.title = book.title.empty() ? book.path.substr(book.path.find_last_of('/') + 1) : book.title;
-    row.author = book.author;
+    row.title = BookTitleText::foldForMenu(row.title);
+    row.author = BookTitleText::foldForMenu(book.author);
     if (const ReadingBookStats* stats = READING_STATS.findBook(book.path)) {
       row.percent = std::min<int>(stats->lastProgressPercent, 100);
       row.started = true;
@@ -140,7 +142,7 @@ void HomeActivity::activate(const int index) {
   }
   switch (static_cast<Button>(index - bookCount)) {
     case Button::AllBooks:
-      activityManager.goToFileBrowser("/");
+      activityManager.goToLibrary();
       break;
     case Button::Quran:
       openQuran();

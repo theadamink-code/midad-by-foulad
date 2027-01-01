@@ -45,6 +45,8 @@ class Epub {
   ~Epub() = default;
   std::string& getBasePath() { return contentBasePath; }
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
+  // Title and author straight from the package file, without building the book's cache.
+  bool readTitleAndAuthor(std::string& title, std::string& author) const;
   bool clearCache() const;
   void setupCacheDir() const;
   const std::string& getCachePath() const;

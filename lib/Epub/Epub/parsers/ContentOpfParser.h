@@ -60,6 +60,9 @@ class ContentOpfParser final : public Print {
   static void endElement(void* userData, const XML_Char* name);
 
  public:
+  // Stop before the manifest: only the title, author and language are wanted, and
+  // the manifest would be spooled to a book cache folder that may not exist.
+  bool metadataOnly = false;
   std::string title;
   std::string author;
   std::string language;

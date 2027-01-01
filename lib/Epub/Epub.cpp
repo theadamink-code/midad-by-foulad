@@ -358,6 +358,19 @@ void Epub::parseCssFiles() const {
 }
 
 // load in the meta data for the epub file
+bool Epub::readTitleAndAuthor(std::string& title, std::string& author) const {
+  std::string opfPath;
+  size_t opfSize;
+  if (!findContentOpfFile(&opfPath) || !getItemSize(opfPath, &opfSize)) return false;
+  ContentOpfParser parser(getCachePath(), "", opfSize, nullptr);
+  parser.metadataOnly = true;
+  if (!parser.setup()) return false;
+  if (!readItemContentsToStream(opfPath, parser, 1024, /*allowEarlyStop=*/true)) return false;
+  title = utf8ComposeNfc(parser.title);
+  author = std::move(parser.author);
+  return true;
+}
+
 bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
   LOG_DBG("EBP", "Loading ePub: %s", filepath.c_str());
 
