@@ -15,19 +15,23 @@
 #include "fontIds.h"
 
 namespace {
+// Rows shown before the SD families. Not BUILTIN_FONT_COUNT: that also counts the
+// reserved BITTER value, which has no row.
+constexpr int BUILTIN_ROW_COUNT = 1;
+
 constexpr const char* ELLIPSIS_UTF8 = "\xe2\x80\xa6";
 
-int findCurrentFontIndex(const SdCardFontRegistry* registry, const char* sdFontFamilyName, uint8_t fontFamily) {
+int findCurrentFontIndex(const SdCardFontRegistry* registry, const char* sdFontFamilyName) {
   if (sdFontFamilyName[0] != '\0' && registry) {
     const auto& families = registry->getFamilies();
     for (int i = 0; i < static_cast<int>(families.size()); i++) {
       if (families[i].name == sdFontFamilyName) {
-        return CrossPointSettings::BUILTIN_FONT_COUNT + i;
+        return BUILTIN_ROW_COUNT + i;
       }
     }
   }
 
-  return fontFamily < CrossPointSettings::BUILTIN_FONT_COUNT ? fontFamily : 0;
+  return 0;
 }
 }  // namespace
 
@@ -50,7 +54,7 @@ void FontSelectionActivity::onEnter() {
   originalSdFontFamilyName_[sizeof(originalSdFontFamilyName_) - 1] = '\0';
 
   fonts_.clear();
-  fonts_.reserve(CrossPointSettings::BUILTIN_FONT_COUNT + (registry_ ? registry_->getFamilyCount() : 0));
+  fonts_.reserve(BUILTIN_ROW_COUNT + (registry_ ? registry_->getFamilyCount() : 0));
 
   // Lexend Deca is the only built-in Latin family now -- Bitter's glyph data moved to
   // Manage Fonts. BITTER=0 remains a reserved value that aliases Lexend, so anyone who
@@ -64,7 +68,7 @@ void FontSelectionActivity::onEnter() {
     }
   }
 
-  selectedIndex_ = findCurrentFontIndex(registry_, SETTINGS.sdFontFamilyName, SETTINGS.fontFamily);
+  selectedIndex_ = findCurrentFontIndex(registry_, SETTINGS.sdFontFamilyName);
   previewFontIndex_ = selectedIndex_;
 
   requestUpdate();
@@ -74,6 +78,8 @@ void FontSelectionActivity::onExit() { Activity::onExit(); }
 
 void FontSelectionActivity::loop() {
   if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+    // The render task may still be drawing the preview with the font this unloads.
+    RenderLock lock(*this);
     SETTINGS.fontFamily = originalFontFamily_;
     strncpy(SETTINGS.sdFontFamilyName, originalSdFontFamilyName_, sizeof(SETTINGS.sdFontFamilyName) - 1);
     SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
@@ -86,6 +92,8 @@ void FontSelectionActivity::loop() {
     if (selectedIndex_ == previewFontIndex_) {
       handleSelection();
     } else {
+      // The render task may still be drawing the preview with the font this unloads.
+      RenderLock lock(*this);
       previewFontIndex_ = selectedIndex_;
       const auto& font = fonts_[selectedIndex_];
       if (font.isBuiltin) {
@@ -207,7 +215,7 @@ void FontSelectionActivity::render(RenderLock&&) {
 
   renderer.drawLine(0, listTop - metrics_.verticalSpacing / 2, pageWidth, listTop - metrics_.verticalSpacing / 2);
 
-  const int currentFontIndex = findCurrentFontIndex(registry_, originalSdFontFamilyName_, originalFontFamily_);
+  const int currentFontIndex = findCurrentFontIndex(registry_, originalSdFontFamilyName_);
   GUI.drawList(
       renderer, Rect{0, listTop, pageWidth, listHeight}, static_cast<int>(fonts_.size()), selectedIndex_,
       [this](int index) { return fonts_[index].name; }, nullptr, nullptr,

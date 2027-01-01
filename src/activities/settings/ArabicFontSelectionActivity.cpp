@@ -92,6 +92,8 @@ void ArabicFontSelectionActivity::onExit() { Activity::onExit(); }
 
 void ArabicFontSelectionActivity::loop() {
   if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+    // The render task may still be drawing the preview with the font this unloads.
+    RenderLock lock(*this);
     SETTINGS.arabicFontFamily = originalArabicFontFamily_;
     strncpy(SETTINGS.sdArabicFontFamilyName, originalSdArabicFontFamilyName_,
             sizeof(SETTINGS.sdArabicFontFamilyName) - 1);
@@ -105,6 +107,8 @@ void ArabicFontSelectionActivity::loop() {
     if (selectedIndex_ == previewFontIndex_) {
       handleSelection();
     } else {
+      // The render task may still be drawing the preview with the font this unloads.
+      RenderLock lock(*this);
       previewFontIndex_ = selectedIndex_;
       const auto& font = fonts_[selectedIndex_];
       if (font.isBuiltin) {
@@ -164,7 +168,10 @@ void ArabicFontSelectionActivity::handleSelection() {
       SETTINGS.sdArabicFontFamilyName[sizeof(SETTINGS.sdArabicFontFamilyName) - 1] = '\0';
     }
   }
-  arabicFontSystem.ensureLoaded(renderer);
+  {
+    RenderLock lock(*this);
+    arabicFontSystem.ensureLoaded(renderer);
+  }
   SETTINGS.saveToFile();
   finish();
 }

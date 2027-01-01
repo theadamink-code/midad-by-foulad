@@ -290,6 +290,7 @@ void SettingsActivity::toggleCurrentSetting() {
                            // Re-resolve the built-in Arabic reading font at the new size (only
                            // takes effect when no SD Arabic font override is active -- see
                            // ArabicFontSystem::ensureLoaded).
+                           RenderLock lock(*this);
                            arabicFontSystem.ensureLoaded(renderer);
                          }
                          SETTINGS.saveToFile();
