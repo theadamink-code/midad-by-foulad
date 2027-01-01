@@ -73,7 +73,10 @@ bool FontCacheManager::isScanning() const { return scanMode_ == ScanMode::Scanni
 
 void FontCacheManager::recordText(const char* text, int fontId, EpdFontFamily::Style style) {
   scanText_ += text;
-  if (scanFontId_ < 0) scanFontId_ = fontId;
+  if (!scanHasFont_) {
+    scanHasFont_ = true;
+    scanFontId_ = fontId;
+  }
   const uint8_t baseStyle = static_cast<uint8_t>(style) & 0x03;
   const unsigned char* p = reinterpret_cast<const unsigned char*>(text);
   uint32_t cpCount = 0;
@@ -149,7 +152,8 @@ FontCacheManager::PrewarmScope::PrewarmScope(FontCacheManager& manager) : manage
   manager_->scanText_.reserve(2048);  // Pre-allocate to avoid heap fragmentation from repeated concat
   manager_->scanArabicTextByFont_.clear();
   memset(manager_->scanStyleCounts_, 0, sizeof(manager_->scanStyleCounts_));
-  manager_->scanFontId_ = -1;
+  manager_->scanHasFont_ = false;
+  manager_->scanFontId_ = 0;
   manager_->arabicScanEntries_ = 0;
   manager_->arabicScanFontMissing_ = 0;
   manager_->arabicScanLastResolvedFontId_ = -1;

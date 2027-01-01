@@ -115,22 +115,30 @@ void LibraryActivity::loop() {
       return;
     }
     const int page = rowsPerPage();
-    buttonNavigator.onScrollNextRelease([this, count] {
-      selectorIndex = ButtonNavigator::nextIndex(selectorIndex, count);
+    // Front buttons step through the books; the side buttons turn whole pages.
+    using Button = MappedInputManager::Button;
+    const auto step = [this, count](const bool forward) {
+      selectorIndex = forward ? ButtonNavigator::nextIndex(selectorIndex, count)
+                              : ButtonNavigator::previousIndex(selectorIndex, count);
       requestUpdate();
-    });
-    buttonNavigator.onScrollPreviousRelease([this, count] {
-      selectorIndex = ButtonNavigator::previousIndex(selectorIndex, count);
+    };
+    const auto turnPage = [this, count, page, step](const bool forward) {
+      const int pages = (count + page - 1) / page;
+      if (pages < 2) {
+        step(forward);
+        return;
+      }
+      selectorIndex = (selectorIndex / page + (forward ? 1 : pages - 1)) % pages * page;
       requestUpdate();
-    });
-    buttonNavigator.onScrollNextContinuous([this, count, page] {
-      selectorIndex = ButtonNavigator::nextPageIndex(selectorIndex, count, page);
-      requestUpdate();
-    });
-    buttonNavigator.onScrollPreviousContinuous([this, count, page] {
-      selectorIndex = ButtonNavigator::previousPageIndex(selectorIndex, count, page);
-      requestUpdate();
-    });
+    };
+    buttonNavigator.onRelease({Button::Right}, [step] { step(true); });
+    buttonNavigator.onRelease({Button::Left}, [step] { step(false); });
+    buttonNavigator.onContinuous({Button::Right}, [step] { step(true); });
+    buttonNavigator.onContinuous({Button::Left}, [step] { step(false); });
+    buttonNavigator.onRelease({Button::Down}, [turnPage] { turnPage(true); });
+    buttonNavigator.onRelease({Button::Up}, [turnPage] { turnPage(false); });
+    buttonNavigator.onContinuous({Button::Down}, [turnPage] { turnPage(true); });
+    buttonNavigator.onContinuous({Button::Up}, [turnPage] { turnPage(false); });
     int x = 0;
     int y = 0;
     if (mappedInput.wasScreenTapped(x, y) && y >= listTop()) {

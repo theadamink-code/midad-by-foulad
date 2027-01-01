@@ -143,7 +143,10 @@ class FontCacheManager {
   ScanMode scanMode_ = ScanMode::None;
   std::string scanText_;
   uint32_t scanStyleCounts_[4] = {};
-  int scanFontId_ = -1;
+  // First font recorded by the scan. Tracked by a flag, not a sentinel value: SD font
+  // ids are hashes and are negative about half the time.
+  bool scanHasFont_ = false;
+  int scanFontId_ = 0;
   // One accumulator per Arabic font id seen this page -- see recordArabicText()'s
   // comment for why a single shared buffer/font-id pair isn't enough.
   std::map<int, std::string> scanArabicTextByFont_;
