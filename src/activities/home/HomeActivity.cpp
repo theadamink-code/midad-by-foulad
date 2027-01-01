@@ -213,14 +213,14 @@ void HomeActivity::loop() {
 // One line of text, ellipsized to the rect and mirrored under an RTL interface.
 void HomeActivity::drawLabel(const int fontId, const Rect& rect, const int y, const std::string& text, const bool black,
                              const bool bold) const {
-  const auto style = bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-  const std::string line = renderer.truncatedText(fontId, text.c_str(), rect.width, style);
-  const int x = I18N.isRtl() ? rect.x + rect.width - renderer.getTextWidth(fontId, line.c_str(), style) : rect.x;
-  renderer.drawText(fontId, x, y, line.c_str(), black, style);
-  if (bold && ScriptDetector::containsArabic(line.c_str())) {
-    // No bold Arabic face ships in the firmware; a second pass 1px over reads as bold.
-    renderer.drawText(fontId, x + 1, y, line.c_str(), black, style);
-  }
+  // Arabic titles use a real bold face, set on the same baseline as the Latin one.
+  const bool arabicTitle = bold && ScriptDetector::containsArabic(text.c_str());
+  const int font = !arabicTitle ? fontId : fontId == UI_12_FONT_ID ? TAJAWAL_BOLD_12_FONT_ID : TAJAWAL_BOLD_18_FONT_ID;
+  const auto style = bold && !arabicTitle ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+  const int top = y + renderer.getFontAscenderSize(fontId) - renderer.getFontAscenderSize(font);
+  const std::string line = renderer.truncatedText(font, text.c_str(), rect.width, style);
+  const int left = I18N.isRtl() ? rect.x + rect.width - renderer.getTextWidth(font, line.c_str(), style) : rect.x;
+  renderer.drawText(font, left, top, line.c_str(), black, style);
 }
 
 void HomeActivity::drawStatusLine() const {
@@ -253,8 +253,7 @@ void HomeActivity::drawCurrentBook(const Rect& rect, const bool selected) const 
 
   const Rect text{rect.x + kInset, rect.y, rect.width - 2 * kInset, rect.height};
   drawLabel(UI_10_FONT_ID, text, rect.y + 12, tr(STR_CONTINUE_READING), black, false);
-  const bool arabic = ScriptDetector::containsArabic(book.title.c_str());
-  const int titleFont = arabic ? TAJAWAL_18_FONT_ID : LEXENDDECA_18_FONT_ID;
+  constexpr int titleFont = LEXENDDECA_18_FONT_ID;
   const std::string title = fitTitle(renderer, titleFont, book.title, text.width);
   drawLabel(titleFont, text, rect.y + 62 - renderer.getLineHeight(titleFont) / 2, title, black, true);
   drawLabel(UI_10_FONT_ID, text, rect.y + 90, book.author, black, false);
@@ -312,7 +311,7 @@ void HomeActivity::render(RenderLock&&) {
     for (int i = 1; i < bookCount; i++) drawListRow(rows[i], itemRect(i), selectorIndex == i);
   }
 
-  const char* labels[kButtonCount] = {tr(STR_ALL_BOOKS), tr(STR_QURAN), tr(STR_SETTINGS_TITLE)};
+  const char* labels[kButtonCount] = {tr(STR_QURAN), tr(STR_SETTINGS_TITLE), tr(STR_ALL_BOOKS)};
   for (int i = 0; i < kButtonCount; i++) {
     const Rect r = itemRect(bookCount + i);
     const bool selected = selectorIndex == bookCount + i;

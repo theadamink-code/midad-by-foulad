@@ -28,6 +28,8 @@
 #include <builtinFonts/tajawal_14_regular.h>
 #include <builtinFonts/tajawal_16_regular.h>
 #include <builtinFonts/tajawal_18_regular.h>
+#include <builtinFonts/tajawal_12_bold.h>
+#include <builtinFonts/tajawal_18_bold.h>
 #include <builtinFonts/quran_common_18_regular.h>
 #include <builtinFonts/surah_banner_24_regular.h>
 #include <builtinFonts/inter_10_bold.h>

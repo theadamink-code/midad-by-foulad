@@ -81,6 +81,10 @@ void applyArabicMappings(GfxRenderer& renderer, const int readingFontId) {
   renderer.setArabicFontIdForFontId(SMALL_FONT_ID, uiFont8, /*matchLatinBaseline=*/true);
   renderer.setArabicFontIdForFontId(UI_10_FONT_ID, uiFont10, /*matchLatinBaseline=*/true);
   renderer.setArabicFontIdForFontId(UI_12_FONT_ID, uiFont12, /*matchLatinBaseline=*/true);
+  // The bold title fonts are asked for by name; without a mapping of their own they
+  // would resolve to the reading font.
+  renderer.setArabicFontIdForFontId(TAJAWAL_BOLD_12_FONT_ID, TAJAWAL_BOLD_12_FONT_ID);
+  renderer.setArabicFontIdForFontId(TAJAWAL_BOLD_18_FONT_ID, TAJAWAL_BOLD_18_FONT_ID);
   renderer.setArabicFontId(readingFontId);
   // Ayah-marker digits always come from this built-in font, never readingFontId --
   // see setArabicDigitFallbackFontId's comment for why (some reading fonts simply

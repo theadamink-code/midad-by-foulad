@@ -27,6 +27,8 @@
 #define TAJAWAL_14_FONT_ID (-1980536858)
 #define TAJAWAL_16_FONT_ID (-275170375)
 #define TAJAWAL_18_FONT_ID (2026391322)
+#define TAJAWAL_BOLD_12_FONT_ID (2145403398)
+#define TAJAWAL_BOLD_18_FONT_ID (1218410636)
 #define QURANCOMMON_18_FONT_ID (-2088746209)
 #define SURAHBANNER_24_FONT_ID (1208078614)
 
@@ -53,5 +55,7 @@ static_assert(TAJAWAL_12_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_14_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_16_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(TAJAWAL_18_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(TAJAWAL_BOLD_12_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(TAJAWAL_BOLD_18_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(QURANCOMMON_18_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(SURAHBANNER_24_FONT_ID != 0, "Font ID collision with sentinel");

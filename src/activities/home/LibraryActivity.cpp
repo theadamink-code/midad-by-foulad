@@ -167,14 +167,14 @@ int LibraryActivity::rowsPerPage() const {
 // One line of text, ellipsized to the width and right-aligned under an RTL interface.
 void LibraryActivity::drawLabel(const int fontId, const int x, const int width, const int y, const std::string& text,
                                 const bool black, const bool bold) const {
-  const auto style = bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-  const std::string line = renderer.truncatedText(fontId, text.c_str(), width, style);
-  const int left = I18N.isRtl() ? x + width - renderer.getTextWidth(fontId, line.c_str(), style) : x;
-  renderer.drawText(fontId, left, y, line.c_str(), black, style);
-  if (bold && ScriptDetector::containsArabic(line.c_str())) {
-    // No bold Arabic face ships in the firmware; a second pass 1px over reads as bold.
-    renderer.drawText(fontId, left + 1, y, line.c_str(), black, style);
-  }
+  // Arabic titles use a real bold face, set on the same baseline as the Latin one.
+  const bool arabicTitle = bold && ScriptDetector::containsArabic(text.c_str());
+  const int font = !arabicTitle ? fontId : fontId == UI_12_FONT_ID ? TAJAWAL_BOLD_12_FONT_ID : TAJAWAL_BOLD_18_FONT_ID;
+  const auto style = bold && !arabicTitle ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+  const int top = y + renderer.getFontAscenderSize(fontId) - renderer.getFontAscenderSize(font);
+  const std::string line = renderer.truncatedText(font, text.c_str(), width, style);
+  const int left = I18N.isRtl() ? x + width - renderer.getTextWidth(font, line.c_str(), style) : x;
+  renderer.drawText(font, left, top, line.c_str(), black, style);
 }
 
 void LibraryActivity::drawRow(const Row& row, const int y, const bool selected) const {

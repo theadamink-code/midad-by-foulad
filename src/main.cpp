@@ -187,6 +187,12 @@ EpdFont tajawal16RegularFont(&tajawal_16_regular);
 EpdFontFamily tajawal16FontFamily(&tajawal16RegularFont);
 EpdFont tajawal18RegularFont(&tajawal_18_regular);
 EpdFontFamily tajawal18FontFamily(&tajawal18RegularFont);
+// Bold titles on the home and All books screens. Separate families rather than bold
+// faces of the two above, so book pages keep their measured layout.
+EpdFont tajawal12BoldFont(&tajawal_12_bold);
+EpdFontFamily tajawal12BoldFontFamily(&tajawal12BoldFont);
+EpdFont tajawal18BoldFont(&tajawal_18_bold);
+EpdFontFamily tajawal18BoldFontFamily(&tajawal18BoldFont);
 
 // Quran Common (same King Fahd Complex-adjacent provenance as UthmanicHafs above --
 // see lib/EpdFont/builtinFonts/source/QuranCommon/): a tiny 1-glyph dedicated font
@@ -588,6 +594,8 @@ void setupDisplayAndFonts(bool seamless = false, bool uiOnlyFonts = false) {
   renderer.insertFont(TAJAWAL_14_FONT_ID, tajawal14FontFamily);
   renderer.insertFont(TAJAWAL_16_FONT_ID, tajawal16FontFamily);
   renderer.insertFont(TAJAWAL_18_FONT_ID, tajawal18FontFamily);
+  renderer.insertFont(TAJAWAL_BOLD_12_FONT_ID, tajawal12BoldFontFamily);
+  renderer.insertFont(TAJAWAL_BOLD_18_FONT_ID, tajawal18BoldFontFamily);
   renderer.insertFont(QURANCOMMON_18_FONT_ID, quranCommon18FontFamily);
   renderer.insertFont(SURAHBANNER_24_FONT_ID, surahBanner24FontFamily);
 

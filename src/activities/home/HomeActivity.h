@@ -8,13 +8,13 @@
 #include "util/ButtonNavigator.h"
 
 // Text-only home screen: the current book, the next few recent books with their
-// progress, and three buttons (All books, Quran, Settings).
+// progress, and three buttons (Quran, Settings, All books).
 //
 // Deliberately draws no cover art. Converting covers to screen bitmaps was the
 // "Loading" popup on every visit, and a failed cover was retried after every wake
 // from sleep. Everything here comes from two small JSON stores already in memory.
 class HomeActivity final : public Activity {
-  enum class Button { AllBooks, Quran, Settings };
+  enum class Button { Quran, Settings, AllBooks };
   static constexpr int kButtonCount = 3;
   static constexpr int kMaxListRows = 5;
 

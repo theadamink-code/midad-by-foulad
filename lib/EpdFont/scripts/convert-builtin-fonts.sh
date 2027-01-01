@@ -183,6 +183,13 @@ for size in 8 10; do
     --2bit --compress --script arabic --reposition-marks > ../builtinFonts/tajawal_${size}_regular.h
   echo "Generated ../builtinFonts/tajawal_${size}_regular.h"
 done
+# Tajawal Bold: Arabic book titles in the home and All books lists, next to bold Inter.
+for size in 12 18; do
+  python fontconvert.py tajawal_${size}_bold ${size} \
+    ../builtinFonts/source/Tajawal/Tajawal-Bold.ttf \
+    --2bit --compress --script arabic --reposition-marks > ../builtinFonts/tajawal_${size}_bold.h
+  echo "Generated ../builtinFonts/tajawal_${size}_bold.h"
+done
 # KFGQPC Uthmanic Hafs: the Madinah Mushaf's own typeface, the Quran's default
 # reading font (see QuranBook::ensureExtracted / kBuiltinArabicReadingFontIds).
 # --shape-fallback: this font only exposes Arabic Presentation Forms via GSUB

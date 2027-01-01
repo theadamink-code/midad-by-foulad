@@ -40,5 +40,8 @@ done
 for size in 8 10 12 14 16 18; do
   echo "#define TAJAWAL_${size}_FONT_ID ($(id_for ./tajawal_${size}_regular.h))"
 done
+for size in 12 18; do
+  echo "#define TAJAWAL_BOLD_${size}_FONT_ID ($(id_for ./tajawal_${size}_bold.h))"
+done
 echo "#define QURANCOMMON_18_FONT_ID ($(id_for ./quran_common_18_regular.h))"
 echo "#define SURAHBANNER_24_FONT_ID ($(id_for ./surah_banner_24_regular.h))"
