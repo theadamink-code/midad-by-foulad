@@ -18,10 +18,12 @@ constexpr int ENTER_DELETE_MODE_MS = 700;
 }  // namespace
 
 EpubReaderBookmarksActivity::EpubReaderBookmarksActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                                         const std::shared_ptr<Epub>& epub, const std::string& epubPath)
+                                                         const std::shared_ptr<Epub>& epub, const std::string& epubPath,
+                                                         const int pageBookmarkIndex)
     : UiListActivity("EpubReaderBookmarks", renderer, mappedInput, /*wantsTouchLongPress=*/true),
       epub(epub),
-      epubPath(epubPath) {}
+      epubPath(epubPath),
+      pageBookmarkIndex(pageBookmarkIndex) {}
 
 void EpubReaderBookmarksActivity::onEnter() {
   UiListActivity::onEnter();
@@ -53,7 +55,14 @@ void EpubReaderBookmarksActivity::rebuildBookmarkRowItems() {
     return;
   }
   bookmarkSubtitles.reserve(bookmarks.size());
-  bookmarkRowItems.reserve(bookmarks.size());
+  bookmarkRowItems.reserve(bookmarks.size() + 1);
+
+  fui::ListItem pageItem;
+  pageItem.label = pageBookmarkIndex >= 0 ? tr(STR_BOOKMARK_REMOVE_PAGE) : tr(STR_BOOKMARK_ADD_PAGE);
+  pageItem.icon = listIconFor(UIIcon::Bookmark, 32);
+  pageItem.actionValue = 0;
+  bookmarkRowItems.push_back(pageItem);
+
   for (const auto& bookmark : bookmarks) {
     const auto tocIndex = epub->getTocIndexForSpineIndex(bookmark.computedSpineIndex);
     const auto tocTitle = (tocIndex >= 0) ? epub->getTocItem(tocIndex).title : tr(STR_UNNAMED);
@@ -75,10 +84,12 @@ void EpubReaderBookmarksActivity::rebuildBookmarkRowItems() {
 }
 
 void EpubReaderBookmarksActivity::openSelectedBookmark() {
-  if (bookmarks.empty()) {
+  if (nav.selected == 0) {
+    setResult(MenuResult{});  // not a position: the reader toggles this page's bookmark
+    finish();
     return;
   }
-  const auto& bookmark = bookmarks.at(nav.selected);
+  const auto& bookmark = bookmarks.at(nav.selected - 1);
   ProgressChangeResult result{};
   result.xpath = bookmark.xpath;
   result.percentage = bookmark.percentage;
@@ -143,12 +154,15 @@ bool EpubReaderBookmarksActivity::handleButtons() {
     return true;
   }
 
+  if (nav.selected > 0 && mappedInput.isPressed(MappedInputManager::Button::Confirm) &&
+      mappedInput.getHeldTime() > ENTER_DELETE_MODE_MS) {
+    mappedInput.ignoreHeldButtons();
+    showDeleteConfirmation();
+    return true;
+  }
+
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    if (mappedInput.getHeldTime() > ENTER_DELETE_MODE_MS) {
-      showDeleteConfirmation();
-    } else {
-      openSelectedBookmark();
-    }
+    openSelectedBookmark();
     return true;
   }
 
@@ -156,7 +170,7 @@ bool EpubReaderBookmarksActivity::handleButtons() {
 }
 
 void EpubReaderBookmarksActivity::showDeleteConfirmation() {
-  if (bookmarks.empty() || confirmPopup.isActive()) {
+  if (nav.selected == 0 || confirmPopup.isActive()) {
     return;
   }
   confirmingDelete = true;
@@ -177,7 +191,13 @@ void EpubReaderBookmarksActivity::deleteSelectedBookmark() {
     // subtitle pointers into `bookmarks` and `bookmarkSubtitles`; mutate only
     // under the render lock.
     RenderLock lock(*this);
-    bookmarks.erase(bookmarks.begin() + nav.selected);
+    const int removed = nav.selected - 1;
+    bookmarks.erase(bookmarks.begin() + removed);
+    if (removed == pageBookmarkIndex) {
+      pageBookmarkIndex = -1;
+    } else if (removed < pageBookmarkIndex) {
+      pageBookmarkIndex--;
+    }
     // Deleting shifts every later bookmark's index, so the cached subtitles and
     // actionValues must be re-derived, not just trimmed — and before the SD
     // save, so the render task never sees rows aliasing the erased storage.
@@ -187,17 +207,9 @@ void EpubReaderBookmarksActivity::deleteSelectedBookmark() {
     }
 
     // Move selector up if we deleted the last item
-    if (nav.selected >= static_cast<int>(bookmarks.size()) && nav.selected > 0) {
+    if (nav.selected >= listCount()) {
       nav.selected--;
     }
-  }
-
-  if (bookmarks.empty()) {
-    ActivityResult result;
-    result.isCancelled = true;
-    setResult(std::move(result));
-    finish();
-    return;
   }
 
   nav.follow(listCount());
@@ -214,14 +226,9 @@ void EpubReaderBookmarksActivity::buildScreen(UiScreen& screen) {
                                       static_cast<int16_t>(safe.x)});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
-  if (bookmarks.empty()) {
-    screen.centeredText(tr(STR_NO_BOOKMARKS), screen.theme().bodyText);
-    return;
-  }
-
   // "Hold Open to Delete" names a physical button; on touch boards the row
   // long-press covers deletion, so the hint would be wrong there.
-  if (!mappedInput.hasTouch()) {
+  if (!mappedInput.hasTouch() && !bookmarks.empty()) {
     const int helpLineHeight = renderer.getLineHeight(SMALL_FONT_ID);
     const fui::Rect band = screen.takeBottom(static_cast<int16_t>(helpLineHeight + metrics.verticalSpacing));
     GUI.drawHelpText(renderer, Rect{band.x, band.y + metrics.verticalSpacing, band.width, helpLineHeight},
@@ -265,8 +272,7 @@ void EpubReaderBookmarksActivity::render(RenderLock&&) {
 
   if (confirmPopup.processRender(renderer, mappedInput)) return;
 
-  const auto confirmLabel = bookmarks.size() > 0 ? tr(STR_SELECT) : "";
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabel, tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   renderer.displayBuffer();

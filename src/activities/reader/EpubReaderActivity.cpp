@@ -562,9 +562,7 @@ void EpubReaderActivity::openDictionaryWordSelect() {
         std::make_unique<DictionaryWordSelectActivity>(renderer, mappedInput, std::move(page),
                                                        SETTINGS.getReaderFontId(), marginLeft, marginTop),
         [this](const ActivityResult&) {
-          // The release after the long press was used up over there. Only a press that
-          // is still down (the one that closed a definition) has a release to skip here.
-          ignoreNextConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
+          mappedInput.ignoreHeldButtons();  // a definition closes on press, not release
           requestUpdate();
         });
   } else {
@@ -806,72 +804,28 @@ void EpubReaderActivity::loop() {
     requestUpdate();
   }
 
+  if (showFootnoteMessage && (millis() - footnoteMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
+    showFootnoteMessage = false;
+    requestUpdate();
+  }
+
   if (showDictionaryMessage && (millis() - dictionaryMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
     showDictionaryMessage = false;
     requestUpdate();
   }
 
-  // While the end screen suggestion menu is showing it owns Confirm/Back/navigation
-  // input. A Confirm release after a long-press function (bookmark/sync/dictionary)
-  // fired is left to the regular Confirm handler below, which consumes it via
-  // ignoreNextConfirmRelease -- so suppress that one release here too, or the SAME
-  // release would also register as end-of-book menu input.
-  if (handleEndOfBookMenu(ignoreNextConfirmRelease && mappedInput.wasReleased(MappedInputManager::Button::Confirm))) {
+  // While the end screen suggestion menu is showing it owns Confirm/Back/navigation input.
+  if (handleEndOfBookMenu(false)) {
     return;
   }
 
+  if (handleHoldShortcuts()) return;
+
   // Enter reader menu activity on short-press Confirm, the board's menu edge-swipe, or a
-  // middle-third tap (see ReaderUtils::isTouchMenuGesture). A long-press
-  // that fired a bound function (bookmark or KOReader sync) sets ignoreNextConfirmRelease so the release
-  // following the hold does not also open the menu.
+  // middle-third tap (see ReaderUtils::isTouchMenuGesture).
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) ||
       ReaderUtils::isTouchMenuGesture(renderer, mappedInput)) {
-    if (ignoreNextConfirmRelease) {
-      ignoreNextConfirmRelease = false;
-    } else {
-      openReaderMenu();
-    }
-  }
-
-  // Long-press Confirm runs the user-selected function (SETTINGS.longPressMenuFunction).
-  if (mappedInput.isPressed(MappedInputManager::Button::Confirm)) {
-    switch (SETTINGS.longPressMenuFunction) {
-      case CrossPointSettings::LP_MENU_BOOKMARK:
-        // Hold ~0.4s drops a bookmark at the current page.
-        if (mappedInput.getHeldTime() >= ReaderUtils::BOOKMARK_HOLD_MS && !showBookmarkMessage) {
-          addBookmark();
-          showBookmarkMessage = true;
-          ignoreNextConfirmRelease = true;  // Prevent accidental menu open after adding bookmark
-          bookmarkMessageTime = millis();
-          requestUpdate();
-        }
-        break;
-      case CrossPointSettings::LP_MENU_KOSYNC:
-        // Hold ~1s launches KOReader sync. If sync can't run (no credentials stored), fall
-        // through so the normal Confirm-release still opens the reader menu.
-        if (mappedInput.getHeldTime() >= ReaderUtils::GO_HOME_MS) {
-          if (launchKOReaderSync()) {
-            ignoreNextConfirmRelease = true;  // sync launched or error shown; suppress menu open
-            return;
-          }
-        }
-        break;
-      case CrossPointSettings::LP_MENU_DICTIONARY:
-        // Hold ~0.4s starts dictionary word selection on the current page.
-        if (mappedInput.getHeldTime() >= ReaderUtils::BOOKMARK_HOLD_MS && !showDictionaryMessage) {
-          ignoreNextConfirmRelease = true;  // Prevent menu open on the release that follows
-          openDictionaryWordSelect();
-          return;
-        }
-        break;
-      case CrossPointSettings::LP_MENU_READER_MENU:
-        // Confirm already opens the menu on release. This option exists for
-        // boards whose capacitive Home key supplies the long-press action.
-        break;
-      case CrossPointSettings::LP_MENU_DISABLED:
-      default:
-        break;
-    }
+    openReaderMenu();
   }
 
   // Home-key boards have no front Confirm button, so a Home-key hold runs the
@@ -917,23 +871,7 @@ void EpubReaderActivity::loop() {
 
   if (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES && mappedInput.wasShortPowerClick() &&
       !mappedInput.wasReleased(MappedInputManager::Button::Down)) {
-    if (footnoteDepth > 0) {
-      restoreSavedPosition();
-    } else {
-      if (currentPageFootnotes.size() == 1) {
-        navigateToHref(currentPageFootnotes[0].href, true);
-      } else if (currentPageFootnotes.size() > 1) {
-        startActivityForResult(
-            std::make_unique<EpubReaderFootnotesActivity>(renderer, mappedInput, currentPageFootnotes),
-            [this](const ActivityResult& result) {
-              if (!result.isCancelled) {
-                const auto& footnoteResult = std::get<FootnoteResult>(result.data);
-                navigateToHref(footnoteResult.href, true);
-              }
-              requestUpdate();
-            });
-      }
-    }
+    openFootnotes();
     return;
   }
 
@@ -1109,53 +1047,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     if (result.isCancelled) {
       openReaderMenu();
     } else {
-      const auto& sync = std::get<ProgressChangeResult>(result.data);
-
-      if (sync.hasVisibleTextOffset && sync.spineIndex >= 0 && sync.spineIndex < epub->getSpineItemsCount()) {
-        RenderLock lock;
-        clearDeferredReposition();
-        if (section && currentSpineIndex == sync.spineIndex) {
-          const auto page = section->getPageForVisibleTextOffset(sync.visibleTextOffset);
-          section->currentPage = page.value_or(std::max(0, sync.page));
-        } else {
-          currentSpineIndex = sync.spineIndex;
-          pendingOffsetJump = sync.visibleTextOffset;
-          nextPageNumber = std::max(0, sync.page);
-          section.reset();
-        }
-        requestUpdate();
-        return;
-      }
-
-      int targetSpineIndex = sync.spineIndex;
-      int targetPage = sync.page;
-      const int activeTotalPages = section ? section->estimatedTotalPages() : 0;
-      const bool cachedPageMatchesActiveSection = section && sync.totalPages > 0 &&
-                                                  currentSpineIndex == sync.spineIndex && sync.page >= 0 &&
-                                                  sync.page < sync.totalPages && activeTotalPages == sync.totalPages;
-
-      if (!cachedPageMatchesActiveSection && sync.hasSavedProgress) {
-        const int totalPages = section ? section->estimatedTotalPages() : cachedChapterTotalPageCount;
-        CrossPointPosition fallback =
-            ProgressMapper::toCrossPoint(epub, {sync.xpath, sync.percentage}, renderer, currentSpineIndex, totalPages);
-        targetSpineIndex = fallback.spineIndex;
-        targetPage = fallback.pageNumber;
-      }
-
-      RenderLock lock;
-      clearDeferredReposition();
-
-      if (currentSpineIndex != targetSpineIndex) {
-        currentSpineIndex = targetSpineIndex;
-        nextPageNumber = targetPage;
-        section.reset();
-      } else if (section && section->currentPage != targetPage) {
-        const int clampedTargetPage = std::max(0, targetPage);
-        section->currentPage = clampedTargetPage;
-      } else if (!section) {
-        nextPageNumber = targetPage;
-      }
-      requestUpdate();
+      applyProgressChange(std::get<ProgressChangeResult>(result.data));
     }
   };
 
@@ -1287,9 +1179,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       break;
     }
     case EpubReaderMenuActivity::MenuAction::BOOKMARKS: {
-      startActivityForResult(
-          std::make_unique<EpubReaderBookmarksActivity>(renderer, mappedInput, epub, epub->getPath()),
-          progressChangeResultHandler);
+      openBookmarks(/*fromMenu=*/true);
       break;
     }
     case EpubReaderMenuActivity::MenuAction::TOGGLE_BOOKMARK: {
@@ -2124,6 +2014,10 @@ void EpubReaderActivity::renderBook() {
   if (showDictionaryMessage) {
     GUI.drawPopup(renderer, tr(STR_DICT_NO_DICT_SET));
   }
+
+  if (showFootnoteMessage) {
+    GUI.drawPopup(renderer, tr(STR_NO_FOOTNOTES));
+  }
 }
 
 void EpubReaderActivity::onEndOfBookRendered() {
@@ -2748,6 +2642,139 @@ void EpubReaderActivity::loadCachedBookmarks() {
 
   BookmarkFile::load(epub->getPath(), cachedBookmarks);
   updateBookmarkFlag();
+}
+
+void EpubReaderActivity::applyProgressChange(const ProgressChangeResult& sync) {
+  if (sync.hasVisibleTextOffset && sync.spineIndex >= 0 && sync.spineIndex < epub->getSpineItemsCount()) {
+    RenderLock lock;
+    clearDeferredReposition();
+    if (section && currentSpineIndex == sync.spineIndex) {
+      const auto page = section->getPageForVisibleTextOffset(sync.visibleTextOffset);
+      section->currentPage = page.value_or(std::max(0, sync.page));
+    } else {
+      currentSpineIndex = sync.spineIndex;
+      pendingOffsetJump = sync.visibleTextOffset;
+      nextPageNumber = std::max(0, sync.page);
+      section.reset();
+    }
+    requestUpdate();
+    return;
+  }
+
+  int targetSpineIndex = sync.spineIndex;
+  int targetPage = sync.page;
+  const int activeTotalPages = section ? section->estimatedTotalPages() : 0;
+  const bool cachedPageMatchesActiveSection = section && sync.totalPages > 0 && currentSpineIndex == sync.spineIndex &&
+                                              sync.page >= 0 && sync.page < sync.totalPages &&
+                                              activeTotalPages == sync.totalPages;
+
+  if (!cachedPageMatchesActiveSection && sync.hasSavedProgress) {
+    const int totalPages = section ? section->estimatedTotalPages() : cachedChapterTotalPageCount;
+    CrossPointPosition fallback =
+        ProgressMapper::toCrossPoint(epub, {sync.xpath, sync.percentage}, renderer, currentSpineIndex, totalPages);
+    targetSpineIndex = fallback.spineIndex;
+    targetPage = fallback.pageNumber;
+  }
+
+  RenderLock lock;
+  clearDeferredReposition();
+
+  if (currentSpineIndex != targetSpineIndex) {
+    currentSpineIndex = targetSpineIndex;
+    nextPageNumber = targetPage;
+    section.reset();
+  } else if (section && section->currentPage != targetPage) {
+    const int clampedTargetPage = std::max(0, targetPage);
+    section->currentPage = clampedTargetPage;
+  } else if (!section) {
+    nextPageNumber = targetPage;
+  }
+  requestUpdate();
+}
+
+bool EpubReaderActivity::handleHoldShortcuts() {
+  if (!section || mappedInput.getHeldTime() < ReaderUtils::BOOKMARK_HOLD_MS) return false;
+  using Button = MappedInputManager::Button;
+  if (mappedInput.isPressed(Button::Power)) return false;  // Power + Down is the screenshot combo
+  if (mappedInput.isPressed(Button::Down)) {
+    mappedInput.ignoreHeldButtons();
+    openDictionaryWordSelect();
+    return true;
+  }
+  if (mappedInput.isPressed(Button::Up)) {
+    mappedInput.ignoreHeldButtons();
+    openBookmarks(/*fromMenu=*/false);
+    return true;
+  }
+  if (mappedInput.isPressed(Button::Confirm)) {
+    mappedInput.ignoreHeldButtons();
+    openFootnotes();
+    return true;
+  }
+  return false;
+}
+
+void EpubReaderActivity::openFootnotes() {
+  if (footnoteDepth > 0) {
+    restoreSavedPosition();
+    return;
+  }
+  if (currentPageFootnotes.empty()) {
+    showFootnoteMessage = true;
+    footnoteMessageTime = millis();
+    requestUpdate();
+    return;
+  }
+  if (currentPageFootnotes.size() == 1) {
+    navigateToHref(currentPageFootnotes[0].href, true);
+    return;
+  }
+  startActivityForResult(std::make_unique<EpubReaderFootnotesActivity>(renderer, mappedInput, currentPageFootnotes),
+                         [this](const ActivityResult& result) {
+                           if (!result.isCancelled) {
+                             const auto& footnoteResult = std::get<FootnoteResult>(result.data);
+                             navigateToHref(footnoteResult.href, true);
+                           }
+                           requestUpdate();
+                         });
+}
+
+void EpubReaderActivity::openBookmarks(const bool fromMenu) {
+  startActivityForResult(std::make_unique<EpubReaderBookmarksActivity>(renderer, mappedInput, epub, epub->getPath(),
+                                                                       currentPageBookmarkIndex()),
+                         [this, fromMenu](const ActivityResult& result) {
+                           loadCachedBookmarks();
+                           if (result.isCancelled) {
+                             if (fromMenu) {
+                               openReaderMenu();
+                             } else {
+                               requestUpdate();
+                             }
+                           } else if (const auto* change = std::get_if<ProgressChangeResult>(&result.data)) {
+                             applyProgressChange(*change);
+                           } else {
+                             // The "this page" row: add or remove, and say which.
+                             addBookmark();
+                             showBookmarkMessage = true;
+                             bookmarkMessageTime = millis();
+                           }
+                         });
+}
+
+int EpubReaderActivity::currentPageBookmarkIndex() {
+  if (!section || !epub) return -1;
+  int page;
+  int pageCount;
+  {
+    RenderLock lock;
+    pageCount = section->estimatedTotalPages();
+    page = section->currentPage;
+  }
+  const ProgressRange range = getPageProgressRange(epub, currentSpineIndex, page, pageCount);
+  const auto it = std::find_if(cachedBookmarks.begin(), cachedBookmarks.end(), [&](const BookmarkEntry& b) {
+    return bookmarkMatchesProgress(b, currentSpineIndex, page, pageCount, range);
+  });
+  return it == cachedBookmarks.end() ? -1 : static_cast<int>(it - cachedBookmarks.begin());
 }
 
 void EpubReaderActivity::addBookmark() {

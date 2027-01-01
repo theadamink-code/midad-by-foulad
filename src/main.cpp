@@ -1225,6 +1225,8 @@ void loop() {
     screenshotComboActive = false;
   }
 
+  mappedInputManager.expireIgnoredButtons();
+
   // Drive X4 Pro's power-button gesture for this frame: a short click is
   // deferred until the frontlight double-click window resolves, so a
   // configured short-power action (below) never fires ahead of a second

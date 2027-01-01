@@ -23,17 +23,21 @@ class EpubReaderBookmarksActivity final : public UiListActivity {
   std::vector<std::string> bookmarkSubtitles;
   std::vector<freeink::ui::ListItem> bookmarkRowItems;
   void rebuildBookmarkRowItems();
+  // Bookmark on the page being read (-1: none). Decides what the first row offers.
+  int pageBookmarkIndex;
   bool confirmingDelete = false;
   OptionPopup confirmPopup;
 
  public:
   explicit EpubReaderBookmarksActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                       const std::shared_ptr<Epub>& epub, const std::string& epubPath);
+                                       const std::shared_ptr<Epub>& epub, const std::string& epubPath,
+                                       int pageBookmarkIndex);
   void onEnter() override;
   void render(RenderLock&&) override;
 
  private:
-  int listCount() const override { return static_cast<int>(bookmarks.size()); }
+  // Row 0 adds or removes a bookmark on this page; bookmarks follow from row 1.
+  int listCount() const override { return static_cast<int>(bookmarks.size()) + 1; }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
   void onRowLongPress(int index) override;

@@ -34,13 +34,8 @@ void DictionaryWordSelectActivity::onEnter() {
     currentRow = std::min<int>(static_cast<int>(rows.size()) / 3, static_cast<int>(rows.size()) - 1);
     currentWordInRow = rowIsRtl(currentRow) ? static_cast<int>(rows[currentRow].wordIndices.size()) - 1 : 0;
   }
-  noteHeldButtons();
+  mappedInput.ignoreHeldButtons();
   requestUpdate();
-}
-
-void DictionaryWordSelectActivity::noteHeldButtons() {
-  confirmHeldOver = mappedInput.isPressed(MappedInputManager::Button::Confirm);
-  backHeldOver = mappedInput.isPressed(MappedInputManager::Button::Back);
 }
 
 bool DictionaryWordSelectActivity::rowIsRtl(const int row) const {
@@ -430,7 +425,7 @@ void DictionaryWordSelectActivity::lookupSelectedWord() {
                                finish();
                                return;
                              }
-                             noteHeldButtons();
+                             mappedInput.ignoreHeldButtons();
                              requestUpdate();
                            });
     return;
@@ -446,7 +441,7 @@ void DictionaryWordSelectActivity::lookupSelectedWord() {
             finish();
             return;
           }
-          noteHeldButtons();
+          mappedInput.ignoreHeldButtons();
           requestUpdate();
         });
     return;
@@ -477,21 +472,14 @@ void DictionaryWordSelectActivity::lookupSelectedWord() {
 }
 
 void DictionaryWordSelectActivity::loop() {
-  const bool confirmReleased = mappedInput.wasReleased(MappedInputManager::Button::Confirm);
-  const bool backReleased = mappedInput.wasReleased(MappedInputManager::Button::Back);
-  const bool ignoreConfirm = confirmHeldOver;
-  const bool ignoreBack = backHeldOver;
-  confirmHeldOver = confirmHeldOver && mappedInput.isPressed(MappedInputManager::Button::Confirm);
-  backHeldOver = backHeldOver && mappedInput.isPressed(MappedInputManager::Button::Back);
-
-  if (backReleased && !ignoreBack) {
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     ActivityResult result;
     result.isCancelled = true;
     setResult(std::move(result));
     finish();
     return;
   }
-  if (confirmReleased && !ignoreConfirm) {
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     lookupSelectedWord();
     return;
   }

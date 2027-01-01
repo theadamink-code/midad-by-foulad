@@ -47,10 +47,9 @@ class EpubReaderActivity final : public ReaderActivity {
   bool automaticPageTurnActive = false;
   bool showBookmarkMessage = false;
   bool showDictionaryMessage = false;
+  bool showFootnoteMessage = false;
+  unsigned long footnoteMessageTime = 0UL;
   unsigned long dictionaryMessageTime = 0UL;
-  // A long-press action (bookmark/KOSync/dictionary) already fired for this hold; suppresses
-  // the openReaderMenu() that would otherwise run on the release that follows it.
-  bool ignoreNextConfirmRelease = false;
   bool currentPageBookmarked = false;
   int idlePrewarmSpine = -1;
   int idlePrewarmPage = -1;
@@ -170,6 +169,14 @@ class EpubReaderActivity final : public ReaderActivity {
   // Opens the reader menu for the current position (short-press Confirm)
   void openReaderMenu();
   void openDictionaryWordSelect();
+  // Jumps to the page's only note, lists several, or returns from a note already open.
+  void openFootnotes();
+  void openBookmarks(bool fromMenu);
+  // Runs the tool bound to a held button. True when one opened.
+  bool handleHoldShortcuts();
+  // Index in cachedBookmarks of the one on this page, or -1.
+  int currentPageBookmarkIndex();
+  void applyProgressChange(const ProgressChangeResult& sync);
   bool launchKOReaderSync();
   // Midad equivalent: same save-release-replace shape, see the implementation.
   void launchMidadSync();

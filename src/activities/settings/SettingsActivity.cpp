@@ -54,6 +54,9 @@ void SettingsActivity::rebuildSettingsLists() {
 
   for (auto& setting : getSettingsList(&sdFontSystem.registry())) {
     if (setting.category == StrId::STR_NONE_OPT) continue;
+    // Holds are fixed in this build: right side dictionary, left side bookmarks,
+    // Open footnotes (see EpubReaderActivity::handleHoldShortcuts).
+    if (setting.nameId == StrId::STR_LONG_PRESS_MENU && !mappedInput.hasTouch()) continue;
     if (setting.category == StrId::STR_CAT_DISPLAY) {
       displaySettings.push_back(setting);
     } else if (setting.category == StrId::STR_CAT_READER) {

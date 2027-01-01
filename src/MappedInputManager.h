@@ -61,6 +61,12 @@ class MappedInputManager {
   bool wasPressed(Button button) const;
   bool wasReleased(Button button) const;
   bool isPressed(Button button) const;
+  // Silences every button that is down right now until it has been let go. Call it when
+  // a hold (or a press, not a release) opens or closes a screen, so the release that
+  // follows is not taken as a fresh press there.
+  void ignoreHeldButtons() const;
+  // Called once per main loop: ends that silence after each button's release frame.
+  void expireIgnoredButtons() const;
   bool hasTouch() const;
   bool wasScreenTapped(int& x, int& y) const;
   bool wasScreenTouchDown(int& x, int& y) const;
@@ -134,6 +140,9 @@ class MappedInputManager {
   Button mapScreenDirection(Button button) const;
   Labels mapFrontLabels(const char* back, const char* confirm, const char* left, const char* right) const;
   bool mapButton(Button button, bool (HalGPIO::*fn)(uint8_t) const) const;
+  // One physical button, honoring ignoreHeldButtons().
+  bool readButton(bool (HalGPIO::*fn)(uint8_t) const, uint8_t index) const;
+  mutable uint8_t ignoredButtons = 0;  // bit per HalGPIO button index
   // Edge-anchored swipe classification + the shared decode/held-time
   // bookkeeping; the wrappers below give each edge its board meaning.
   bool wasEdgeSwipe(ScreenEdge edge) const;

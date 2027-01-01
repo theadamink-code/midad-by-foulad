@@ -77,13 +77,7 @@ class DictionaryWordSelectActivity final : public Activity {
   int currentWordInRow = 0;
   SelectionRegionCache selectionRegions[MAX_SELECTION_REGIONS];
   size_t selectionRegionCount = 0;
-  // Set while a button that was already down when this screen appeared is still held:
-  // the long press that opened it, or the press that closed a definition. Its release
-  // belongs to that earlier action.
-  bool confirmHeldOver = false;
-  bool backHeldOver = false;
 
-  void noteHeldButtons();
   bool rowIsRtl(int row) const;
   void extractWords();
   void prepareReaderFontMetrics();
