@@ -60,7 +60,7 @@ void HomeActivity::loadRows() {
     row.title = BookTitleText::foldForMenu(row.title);
     row.author = BookTitleText::foldForMenu(book.author);
     if (const ReadingBookStats* stats = READING_STATS.findBook(book.path)) {
-      row.percent = std::min<int>(stats->lastProgressPercent, 100);
+      row.percent = stats->completed ? 100 : std::min<int>(stats->lastProgressPercent, 100);
       row.started = true;
     }
     rows.push_back(std::move(row));

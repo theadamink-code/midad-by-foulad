@@ -80,32 +80,20 @@ void FileBrowserActivity::loadFiles() {
   rebuildRowItems();
 }
 
-// Derives rowNames/rowExtensions/rowItems from `files` (plus the synthetic
-// File Transfer row, when hasTransferRow()). Called whenever `files` changes
+// Derives rowNames/rowExtensions/rowItems from `files`. Called whenever `files` changes
 // (end of loadFiles()) so buildScreen() can reuse the cached rows on every
 // repaint instead of re-deriving a name/extension string (and a ListItem) per
 // file each time it's called.
 void FileBrowserActivity::rebuildRowItems() {
   rowsUseFileIcons = UITheme::getInstance().getTheme().showsFileIcons();
-  const bool transferRow = hasTransferRow();
-  const size_t rowCount = files.size() + (transferRow ? 1 : 0);
+  const size_t rowCount = files.size();
   rowNames.resize(rowCount);
   rowExtensions.resize(rowCount);
   rowItems.clear();
   rowItems.reserve(rowCount);
 
-  if (transferRow) {
-    rowNames[0] = tr(STR_FILE_TRANSFER);
-    rowExtensions[0].clear();
-    fui::ListItem item;
-    item.label = rowNames[0].c_str();
-    item.icon = listIconFor(UIIcon::Transfer);
-    item.actionValue = 0;
-    rowItems.push_back(item);
-  }
-
   for (size_t i = 0; i < files.size(); i++) {
-    const size_t row = transferRow ? i + 1 : i;
+    const size_t row = i;
     rowNames[row] = getFileName(files[i]);
     rowExtensions[row] = getFileExtension(files[i]);
     fui::ListItem item;
@@ -166,7 +154,7 @@ void FileBrowserActivity::onEnter() {
     const auto pos = oldPath.find_last_of('/');
     const std::string fileName = oldPath.substr(pos + 1);
     // The first screen build pulls the viewport to it (ListNav follow-on-build).
-    nav.selected = static_cast<int>(findEntry(fileName)) + (hasTransferRow() ? 1 : 0);
+    nav.selected = static_cast<int>(findEntry(fileName));
   } else {
     loadFiles();
   }
@@ -279,19 +267,12 @@ void FileBrowserActivity::onRowLongPress(const int index) {
 }
 
 void FileBrowserActivity::activateSelected(const bool forceDelete) {
-  // The synthetic File Transfer row (see hasTransferRow()) launches file
-  // transfer regardless of hold duration -- it has no delete action.
-  if (hasTransferRow() && nav.selected == 0) {
-    silentRestartToFileTransfer();
-    return;
-  }
-
   if (files.empty()) return;
   // A touch activation can carry a row index captured before a delete/reload
   // shrank the list; the next render re-registers the rows.
   if (nav.selected < 0 || nav.selected >= listCount()) return;
 
-  const size_t fileIndex = static_cast<size_t>(nav.selected) - (hasTransferRow() ? 1 : 0);
+  const size_t fileIndex = static_cast<size_t>(nav.selected);
   if (fileIndex >= files.size()) return;
   const std::string& entry = files[fileIndex];
   bool isDirectory = (entry.back() == '/');
@@ -423,8 +404,7 @@ bool FileBrowserActivity::handleButtons() {
 
           const auto pos = oldPath.find_last_of('/');
           const std::string dirName = oldPath.substr(pos + 1) + "/";
-          // +1 if landing back at root re-introduces the transfer row above the list.
-          nav.selected = static_cast<int>(findEntry(dirName)) + (hasTransferRow() ? 1 : 0);
+          nav.selected = static_cast<int>(findEntry(dirName));
           nav.top = 0;
           nav.follow(listCount());
         }
@@ -502,7 +482,7 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
     renderer.drawText(SMALL_FONT_ID, band.x + metrics.contentSidePadding, pathY, pathDisplay);
   }
 
-  if (files.empty() && !hasTransferRow()) {
+  if (files.empty()) {
     screen.centeredText(mode == Mode::PickFirmware ? tr(STR_NO_BIN_FILES) : tr(STR_NO_FILES_FOUND),
                         screen.theme().bodyText);
     return;

@@ -100,7 +100,7 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
                                                const int currentSpineIndex, const int currentPage, const int totalPages,
                                                const int bookProgressPercent, const uint8_t currentOrientation,
                                                const bool hasFootnotes, const bool hasBookmarks,
-                                               const bool isArabicBook, const bool canSyncMidad)
+                                               const bool isArabicBook, const bool canSyncMidad, const bool isFinished)
     : Activity("EpubReaderMenu", renderer, mappedInput),
       epub(epub),
       currentSpineIndex(currentSpineIndex),
@@ -112,17 +112,18 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
       currentPage(currentPage),
       totalPages(totalPages),
       bookProgressPercent(bookProgressPercent) {
-  readingItems = buildReadingItems(hasBookmarks);
+  readingItems = buildReadingItems(hasBookmarks, isFinished);
   settingsItems = buildSettingsItems(hasFootnotes);
 }
 
 // Most-used first: chapters, bookmarking, then the per-book reading settings,
 // then orientation; everything else lives in the Settings tab.
-std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildReadingItems(const bool hasBookmarks) const {
+std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildReadingItems(const bool hasBookmarks,
+                                                                                        const bool isFinished) const {
   std::vector<MenuItem> items;
   // Every row this can push, including the conditional ones -- a short reserve here
   // means a reallocate-copy-free on a heap the reader has already loaded a book onto.
-  items.reserve(12);
+  items.reserve(13);
   // First, ahead of even the dictionary: cross-device sync is pressed every time
   // someone picks the book up after reading elsewhere, which is often. Shown only
   // when there is an account AND this book carries a catalog id -- the same
@@ -168,6 +169,7 @@ std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildReadi
     items.push_back({MenuAction::FRONTLIGHT, StrId::STR_FRONTLIGHT});
   }
   items.push_back({MenuAction::ROTATE_SCREEN, StrId::STR_ORIENTATION});
+  items.push_back({MenuAction::TOGGLE_FINISHED, isFinished ? StrId::STR_MARK_UNFINISHED : StrId::STR_MARK_FINISHED});
   return items;
 }
 

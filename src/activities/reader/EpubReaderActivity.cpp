@@ -481,10 +481,12 @@ void EpubReaderActivity::openReaderMenu() {
   // cover Arabic-titled books published under a Latin title.
   const bool isArabicBook = ScriptDetector::containsArabic(epub->getTitle().c_str()) ||
                             ReaderUtils::isArabicScriptLanguage(epub->getLanguage());
+  const ReadingBookStats* stats = READING_STATS.findBook(epub->getPath());
+  const bool isFinished = stats && stats->completed;
   startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
                              renderer, mappedInput, epub.get(), currentSpineIndex, currentPage, totalPages,
                              bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
-                             !cachedBookmarks.empty(), isArabicBook, bookHasFouladId()),
+                             !cachedBookmarks.empty(), isArabicBook, bookHasFouladId(), isFinished),
                          [this](const ActivityResult& result) {
                            // Always apply orientation / auto-turn / per-book setting edits, even
                            // if the menu was cancelled (Back just closes the drawer).
@@ -1185,6 +1187,10 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     }
     case EpubReaderMenuActivity::MenuAction::TOGGLE_BOOKMARK: {
       addBookmark();
+      break;
+    }
+    case EpubReaderMenuActivity::MenuAction::TOGGLE_FINISHED: {
+      toggleFinished();
       break;
     }
     case EpubReaderMenuActivity::MenuAction::LOOKUP_WORD: {
@@ -2776,6 +2782,19 @@ int EpubReaderActivity::currentPageBookmarkIndex() {
     return bookmarkMatchesProgress(b, currentSpineIndex, page, pageCount, range);
   });
   return it == cachedBookmarks.end() ? -1 : static_cast<int>(it - cachedBookmarks.begin());
+}
+
+void EpubReaderActivity::toggleFinished() {
+  const ReadingBookStats* stats = READING_STATS.findBook(epub->getPath());
+  const bool finished = !(stats && stats->completed);
+  READING_STATS.setCompleted(epub->getPath(), epub->getTitle(), epub->getAuthor(), finished);
+  if (!finished) {
+    requestUpdate();
+    return;
+  }
+  if (SETTINGS.removeReadBooksFromRecents) RECENT_BOOKS.removeByPath(epub->getPath());
+  pendingReadFolderMove = SETTINGS.moveFinishedToReadFolder && !isInReadFolder(epub->getPath());
+  onGoHome();
 }
 
 void EpubReaderActivity::addBookmark() {

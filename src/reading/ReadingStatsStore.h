@@ -79,6 +79,7 @@ class ReadingStatsStore {
     bool active = false;
     uint64_t accumulatedMs = 0;
     bool startCompleted = false;
+    bool markedUnfinished = false;  // the reader said "not finished": do not re-mark on exit
   };
 
   // Newest-first: books[0] is the active/most recent book.
@@ -127,6 +128,9 @@ class ReadingStatsStore {
   // Commits session count/threshold bookkeeping and saves. estimatedTimeLeft of 0
   // means "unknown".
   void endSession(uint32_t estimatedTimeLeftSeconds, uint8_t progressPercent, bool bookCompleted);
+
+  // Marks a book finished (or not) by hand, wherever its reading position is.
+  void setCompleted(const std::string& path, const std::string& title, const std::string& author, bool completed);
 
   // --- Read accessors for stats/heatmap/home screens ---
   const std::vector<ReadingBookStats>& getBooks() const { return books; }

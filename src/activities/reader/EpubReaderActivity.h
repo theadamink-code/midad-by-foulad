@@ -196,6 +196,8 @@ class EpubReaderActivity final : public ReaderActivity {
   void flashPomodoroAlert();
   void loadCachedBookmarks();
   void addBookmark();
+  // Marking finished also leaves the book, as reaching its end does.
+  void toggleFinished();
   void updateBookmarkFlag();
 
   void navigateToHref(const std::string& href, bool savePosition = false);

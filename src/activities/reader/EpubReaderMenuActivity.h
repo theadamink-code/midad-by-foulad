@@ -32,6 +32,7 @@ class EpubReaderMenuActivity final : public Activity {
     ROTATE_SCREEN,
     BOOKMARKS,
     TOGGLE_BOOKMARK,
+    TOGGLE_FINISHED,
     LOOKUP_WORD,
     LOOKUP_HISTORY,
     SCREENSHOT,
@@ -59,7 +60,8 @@ class EpubReaderMenuActivity final : public Activity {
   explicit EpubReaderMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Epub* epub,
                                   const int currentSpineIndex, const int currentPage, const int totalPages,
                                   const int bookProgressPercent, const uint8_t currentOrientation,
-                                  const bool hasFootnotes, bool hasBookmarks, bool isArabicBook, bool canSyncMidad);
+                                  const bool hasFootnotes, bool hasBookmarks, bool isArabicBook, bool canSyncMidad,
+                                  bool isFinished);
 
   void onEnter() override;
   void onExit() override;
@@ -77,7 +79,7 @@ class EpubReaderMenuActivity final : public Activity {
     StrId labelId;
   };
 
-  std::vector<MenuItem> buildReadingItems(bool hasBookmarks) const;
+  std::vector<MenuItem> buildReadingItems(bool hasBookmarks, bool isFinished) const;
   std::vector<MenuItem> buildSettingsItems(bool hasFootnotes) const;
   // False when THIS book has no catalog id -- side-loaded, or downloaded before
   // the id was recorded. The row is hidden rather than shown-and-inert: pressing

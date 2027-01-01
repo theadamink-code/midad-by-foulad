@@ -242,6 +242,27 @@ void ReadingStatsStore::beginSession(const std::string& path, const std::string&
   session.active = true;
   session.accumulatedMs = 0;
   session.startCompleted = books[0].completed;
+  session.markedUnfinished = false;
+}
+
+void ReadingStatsStore::setCompleted(const std::string& path, const std::string& title, const std::string& author,
+                                     const bool completed) {
+  ensureLoaded();
+  if (path.empty()) return;
+  touchBook(path, title, author);
+  auto& book = books[0];
+  session.markedUnfinished = !completed;
+  if (book.completed == completed) return;
+  book.completed = completed;
+  if (completed) {
+    if (book.completedAt == 0) book.completedAt = book.lastReadAt;
+    ++lifetimeBooksFinished;
+  } else {
+    book.completedAt = 0;
+    if (lifetimeBooksFinished > 0) --lifetimeBooksFinished;
+  }
+  dirty = true;
+  save();
 }
 
 void ReadingStatsStore::addReadingTime(const uint32_t seconds) {
@@ -315,7 +336,7 @@ void ReadingStatsStore::endSession(const uint32_t estimatedTimeLeftSeconds, cons
     book.estimatedTimeLeftSeconds = estimatedTimeLeftSeconds;
     dirty = true;
   }
-  if ((bookCompleted || pct >= 100) && !book.completed) {
+  if ((bookCompleted || pct >= 100) && !book.completed && !session.markedUnfinished) {
     book.completed = true;
     if (book.completedAt == 0) {
       book.completedAt = book.lastReadAt;

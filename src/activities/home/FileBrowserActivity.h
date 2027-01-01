@@ -42,7 +42,7 @@ class FileBrowserActivity final : public UiListActivity {
   // (see the comment in onEnter()) so it doesn't immediately activate a row.
   bool lockNextConfirmRelease = false;
 
-  int listCount() const override { return static_cast<int>(files.size()) + (hasTransferRow() ? 1 : 0); }
+  int listCount() const override { return static_cast<int>(files.size()); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
   void onRowLongPress(int index) override;
@@ -61,15 +61,6 @@ class FileBrowserActivity final : public UiListActivity {
   // Data loading
   void loadFiles();
   size_t findEntry(const std::string& name) const;
-
-  // Synthetic "File Transfer" row shown ABOVE the real file/folder listing,
-  // only at the SD card root in normal browsing (not the firmware picker,
-  // and not once you've navigated into a subfolder). Kept out of `files`
-  // (real filesystem entries) rather than prepended into it, so delete/
-  // navigate logic never has to special-case a fake entry -- callers instead
-  // add 1 to indices into `files` (see hasTransferRow()'s call sites).
-  // Off in this build: files are copied straight to the SD card.
-  bool hasTransferRow() const { return false; }
 
  public:
   explicit FileBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string initialPath = "/",
