@@ -11,6 +11,7 @@ struct LibraryBook {
   std::string author;
   uint32_t size = 0;
   bool titleRead = false;
+  bool readFailed = false;  // not saved as read, so the next visit tries again
 };
 
 // Every book on the SD card with its real title and author.

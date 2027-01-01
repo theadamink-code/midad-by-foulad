@@ -73,4 +73,36 @@ inline std::string nameFromPath(const std::string& path) {
   return name;
 }
 
+// Some files carry "Title - Author" as the title (or only as the filename). Moves the
+// author part to its own field, or drops it when the author is already known. Dashes
+// without spaces around them ("al-Munqidh") are left alone.
+inline void splitAuthor(std::string& title, std::string& author) {
+  // "Title -- Author -- Publisher -- ..." names list the author second.
+  constexpr char LIST_SEPARATOR[] = " -- ";
+  const size_t listAt = title.find(LIST_SEPARATOR);
+  if (listAt != std::string::npos && listAt > 0) {
+    const size_t start = listAt + std::strlen(LIST_SEPARATOR);
+    if (author.empty()) author = title.substr(start, title.find(LIST_SEPARATOR, start) - start);
+    title.resize(listAt);
+    return;
+  }
+
+  size_t at = std::string::npos;
+  size_t length = 0;
+  for (const char* separator : {" - ", " \xE2\x80\x93 ", " \xE2\x80\x94 "}) {
+    const size_t found = title.rfind(separator);
+    if (found == std::string::npos || (at != std::string::npos && found < at)) continue;
+    at = found;
+    length = std::strlen(separator);
+  }
+  if (at == std::string::npos || at == 0 || at + length >= title.size()) return;
+  std::string tail = title.substr(at + length);
+  if (author.empty()) {
+    author = std::move(tail);
+  } else if (tail != author) {
+    return;
+  }
+  title.resize(at);
+}
+
 }  // namespace BookTitleText

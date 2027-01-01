@@ -62,7 +62,8 @@ void LibraryActivity::rebuildRows() {
     row.path = book.path;
     row.title = BookTitleText::foldForMenu(book.title);
     row.author = BookTitleText::foldForMenu(book.author);
-    row.sortKey = BookTitleText::sortKey(book.title);
+    BookTitleText::splitAuthor(row.title, row.author);
+    row.sortKey = BookTitleText::sortKey(row.title);
     row.recentRank = static_cast<int>(
         std::find_if(recents.begin(), recents.end(), [&book](const RecentBook& r) { return r.path == book.path; }) -
         recents.begin());

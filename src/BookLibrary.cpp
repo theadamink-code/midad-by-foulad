@@ -17,7 +17,7 @@
 
 namespace {
 constexpr char INDEX_PATH[] = "/.crosspoint/library.bin";
-constexpr uint8_t INDEX_VERSION = 1;
+constexpr uint8_t INDEX_VERSION = 2;
 constexpr size_t NAME_BUFFER_SIZE = 500;
 constexpr uint16_t MAX_PATH_LENGTH = 600;
 
@@ -98,7 +98,7 @@ void BookLibrary::saveIndexIfChanged() {
     writeText(file, book.title);
     writeText(file, book.author);
     serialization::writePod(file, book.size);
-    serialization::writePod(file, static_cast<uint8_t>(book.titleRead));
+    serialization::writePod(file, static_cast<uint8_t>(book.titleRead && !book.readFailed));
   }
   indexStale_ = false;
 }
@@ -173,8 +173,10 @@ bool BookLibrary::readNextTitle() {
   std::string title;
   std::string author;
   if (FsHelpers::hasEpubExtension(it->path)) {
-    Epub(it->path, "/.crosspoint").readTitleAndAuthor(title, author);
-  } else {
+    it->readFailed = !Epub(it->path, "/.crosspoint").readTitleAndAuthor(title, author);
+    if (it->readFailed) LOG_ERR("LIB", "Could not read the title of %s", it->path.c_str());
+  }
+  if (title.empty()) {
     for (const RecentBook& recent : RECENT_BOOKS.getBooks()) {
       if (recent.path == it->path) {
         title = recent.title;

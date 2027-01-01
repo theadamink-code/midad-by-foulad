@@ -56,9 +56,10 @@ void HomeActivity::loadRows() {
     if (book.path == QuranBook::PATH) continue;                    // has its own button
     Row row;
     row.path = book.path;
-    row.title = book.title.empty() ? book.path.substr(book.path.find_last_of('/') + 1) : book.title;
+    row.title = book.title.empty() ? BookTitleText::nameFromPath(book.path) : book.title;
     row.title = BookTitleText::foldForMenu(row.title);
     row.author = BookTitleText::foldForMenu(book.author);
+    BookTitleText::splitAuthor(row.title, row.author);
     if (const ReadingBookStats* stats = READING_STATS.findBook(book.path)) {
       row.percent = stats->completed ? 100 : std::min<int>(stats->lastProgressPercent, 100);
       row.started = true;
