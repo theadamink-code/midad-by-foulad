@@ -38,8 +38,8 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 
-const StrId SettingsActivity::categoryNames[categoryCount] = {
-    StrId::STR_CAT_DISPLAY, StrId::STR_CAT_READER, StrId::STR_CAT_CONTROLS, StrId::STR_CAT_APPS, StrId::STR_CAT_SYSTEM};
+const StrId SettingsActivity::categoryNames[categoryCount] = {StrId::STR_CAT_DISPLAY, StrId::STR_CAT_READER,
+                                                              StrId::STR_CAT_CONTROLS, StrId::STR_CAT_SYSTEM};
 
 void SettingsActivity::rebuildSettingsLists() {
   displaySettings.clear();
@@ -71,10 +71,11 @@ void SettingsActivity::rebuildSettingsLists() {
     }
   }
 
-  // Append device-only ACTION items
+  // Append device-only ACTION items. There is no Apps tab in this build: the rows
+  // it would hold still go into appsSettings (so shared code keeps working) but are
+  // never shown. Dictionary is the one that matters for reading, so it sits in Reader.
   controlsSettings.insert(controlsSettings.begin(),
                           SettingInfo::Action(StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons));
-  appsSettings.push_back(SettingInfo::Action(StrId::STR_DICTIONARY, SettingAction::Dictionary));
   appsSettings.push_back(SettingInfo::Action(StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync));
   // Midad-owned Apps rows (Quran/Games/Tasbih/Stop Watch/Pomodoro/Gym/Debug
   // Logging) -- see src/MidadSettingsList.h. Appended here, after KOReader
@@ -89,9 +90,8 @@ void SettingsActivity::rebuildSettingsLists() {
   // SettingAction::OPDSBrowser with it, so nothing else has to change to bring the row
   // back.
   systemSettings.push_back(SettingInfo::Action(StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache));
-  // OTA fetches this board's own release asset (see OtaUpdater); boards whose
-  // asset isn't published yet just report no update available.
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
+  // "Check for updates" is not listed: it would fetch stock Midad from upstream and
+  // overwrite this build. Updates go through "SD firmware update" below.
   systemSettings.push_back(SettingInfo::Action(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate));
   systemSettings.push_back(SettingInfo::Action(StrId::STR_LANGUAGE, SettingAction::Language));
   // One slot, two states: Logout when an account is stored, Login when not.
@@ -127,6 +127,7 @@ void SettingsActivity::rebuildSettingsLists() {
   readerSettings.insert(readerSettings.begin() + 2, buildArabicFontFamilySetting(&arabicFontSystem.registry()));
   readerSettings.insert(readerSettings.begin(),
                         SettingInfo::Action(StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts));
+  readerSettings.push_back(SettingInfo::Action(StrId::STR_DICTIONARY, SettingAction::Dictionary));
   readerSettings.push_back(SettingInfo::Action(StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar));
 
   // Update currentSettings pointer and count for the active category
@@ -141,9 +142,6 @@ void SettingsActivity::rebuildSettingsLists() {
       currentSettings = &controlsSettings;
       break;
     case 3:
-      currentSettings = &appsSettings;
-      break;
-    case 4:
       currentSettings = &systemSettings;
       break;
   }
@@ -238,9 +236,6 @@ void SettingsActivity::loop() {
         currentSettings = &controlsSettings;
         break;
       case 3:
-        currentSettings = &appsSettings;
-        break;
-      case 4:
         currentSettings = &systemSettings;
         break;
     }

@@ -915,7 +915,7 @@ static const EpdFontData uthmanichafs_16_regular = {
     uthmanichafs_16_regularGlyphs,
     uthmanichafs_16_regularIntervals,
     16,
-    59,
+    65,  // line height: generated 59, +6 so stacked marks clear the line above
     40,
     -20,
     true,

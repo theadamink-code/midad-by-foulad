@@ -1,273 +1,157 @@
 #include "HomeActivity.h"
 
-#include <Bitmap.h>
-#include <Epub.h>
-#include <FsHelpers.h>
 #include <GfxRenderer.h>
-#include <HalDisplay.h>
+#include <HalClock.h>
 #include <HalStorage.h>
 #include <I18n.h>
-#include <Utf8.h>
-#include <Xtc.h>
+#include <Logging.h>
+#include <ScriptDetector.h>
 
 #include <algorithm>
-#include <cstring>
-#include <vector>
+#include <cstdio>
 
 #include "CrossPointSettings.h"
-#include "CrossPointState.h"
 #include "MappedInputManager.h"
-#include "RecentBooksStore.h"
-#include "SilentRestart.h"
-#include "activities/network/BluetoothActivity.h"
-#include "activities/stats/StatsActivity.h"
-#include "components/UITheme.h"
+#include "MidadAppSettings.h"
+#include "QuranBook.h"
+#include "activities/ActivityManager.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 #include "reading/ReadingStatsStore.h"
-#include "util/CoverThumbs.h"
 
-int HomeActivity::getMenuItemCount() const {
-  int count = 4;  // eBooks, Stats, Files, Settings
-  if (!recentBooks.empty()) {
-    count += recentBooks.size();
+namespace {
+constexpr int kMargin = 18;
+constexpr int kInset = 20;  // text inset inside the current-book panel; list rows line up with it
+constexpr int kStatusHeight = 44;
+constexpr int kPanelHeight = 160;
+constexpr int kPanelGap = 10;
+constexpr int kRowHeight = 76;
+constexpr int kButtonHeight = 58;
+constexpr int kButtonGap = 10;
+constexpr int kBottomGap = 14;
+constexpr int kCornerRadius = 12;
+constexpr int kBarHeight = 10;
+constexpr int kBatteryWidth = 15;
+constexpr int kBatteryHeight = 12;
+constexpr int kPercentWidth = 70;
+
+// A long "Title: Subtitle" reads better as the bare title than cut off mid-word.
+std::string fitTitle(const GfxRenderer& renderer, const int fontId, const std::string& title, const int width) {
+  const size_t colon = title.find(':');
+  if (colon == std::string::npos || colon == 0 ||
+      renderer.getTextWidth(fontId, title.c_str(), EpdFontFamily::BOLD) <= width) {
+    return title;
   }
-  return count;
+  return title.substr(0, colon);
 }
+}  // namespace
 
-void HomeActivity::loadRecentBooks(int maxBooks) {
-  recentBooks.clear();
-  const auto& books = RECENT_BOOKS.getBooks();
-  recentBooks.reserve(std::min(static_cast<int>(books.size()), maxBooks));
-
-  for (const RecentBook& book : books) {
-    // Limit to maximum number of recent books
-    if (recentBooks.size() >= maxBooks) {
-      break;
+void HomeActivity::loadRows() {
+  rows.clear();
+  rows.reserve(kMaxListRows + 1);
+  READING_STATS.ensureLoaded();
+  for (const RecentBook& book : RECENT_BOOKS.getBooks()) {
+    if (static_cast<int>(rows.size()) > visibleListRows()) break;  // current book + list
+    if (book.path == QuranBook::PATH) continue;                    // has its own button
+    Row row;
+    row.path = book.path;
+    row.title = book.title.empty() ? book.path.substr(book.path.find_last_of('/') + 1) : book.title;
+    row.author = book.author;
+    if (const ReadingBookStats* stats = READING_STATS.findBook(book.path)) {
+      row.percent = std::min<int>(stats->lastProgressPercent, 100);
+      row.started = true;
     }
-
-    // Skip if file no longer exists
-    if (RecentBooksStore::isMissing(book)) {
-      continue;
-    }
-
-    recentBooks.push_back(book);
+    rows.push_back(std::move(row));
   }
-}
-
-void HomeActivity::loadRecentCovers(int coverHeight) {
-  recentsLoading = true;
-  bool showingLoading = false;
-  Rect popupRect;
-
-  // If any cover actually needs generating, release the ~38KB home-cover frame
-  // snapshot (storeCoverBuffer) first: the JPEG/PNG cover converters need large
-  // contiguous heap blocks (the PNG inflate ring buffer alone is 32KB), and with
-  // the snapshot held, generation reliably failed HERE while succeeding for the
-  // SAME book at the SAME size from the My Books grid, which holds no such
-  // buffer -- confirmed on device (Home blank -> open grid, covers appear ->
-  // back Home, covers now show, because Home could then just read the files the
-  // grid had converted). The snapshot is rebuilt on the next render from the
-  // freshly cached thumb files.
-  bool anyToGenerate = false;      // invalid thumb (missing or failure marker), not yet attempted this boot
-  bool anyNeverAttempted = false;  // thumb file absent entirely -- never attempted since the cache was cleared
-  for (const RecentBook& book : recentBooks) {
-    if (book.coverBmpPath.empty()) continue;
-    const std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, coverHeight);
-    if (Bitmap::isValidCachedBmp(thumbPath) || CoverThumbs::wasAttemptedThisBoot(thumbPath)) continue;
-    anyToGenerate = true;
-    if (!Storage.exists(thumbPath.c_str())) anyNeverAttempted = true;
-  }
-
-  if (anyToGenerate) {
-    // Free the ~38KB frame snapshot and the reading-stats vectors before
-    // converting: after a cache clear, generation means a FULL EPUB metadata
-    // re-parse (content.opf/expat/BookMetadataCache) on top of the image decode
-    // (PNG's inflate ring buffer alone is 32KB), and Home needs every spare
-    // block for it. Both are rebuilt/reloaded on demand afterward.
-    freeCoverBuffer();
-    coverRendered = false;
-    READING_STATS.releaseMemory();
-  }
-
-  // Fresh-boot rule, learned the hard way across three on-device iterations:
-  // generation in a used session fails on Home in ways no amount of freeing our
-  // own caches fixed (a heap-threshold heuristic in v1.6.45 also missed), while
-  // generation right after a silent reboot demonstrably succeeds for every book
-  // ("go to Update [which reboots] and back -> covers load everywhere"). So:
-  // never-attempted covers are only generated on a fresh boot -- reboot to get
-  // one if needed. Freshness is TIME SINCE BOOT only -- an earlier version also
-  // counted bootWasSilentRestart(), but that flag stays true for the whole boot,
-  // so a session that STARTED as a silent restart (e.g. the post-download
-  // auto-open-reader path) still counted as fresh after a long reading session
-  // and generated inline in a used heap, failing until the grid rescued it.
-  // Cycle guards: (a) the fresh boot's inline attempt writes the empty marker
-  // BMP on genuine failure; (b) marker-bearing thumbs (attempted on a fresh heap
-  // and truly impossible, e.g. no cover art in the EPUB) never justify a reboot,
-  // only the cheap once-per-boot inline retry.
-  constexpr unsigned long kFreshBootWindowMs = 60000;
-  const bool freshBoot = millis() < kFreshBootWindowMs;
-  if (anyToGenerate) {
-    CoverThumbs::diagLog(std::string("HOME scan: neverAttempted=") + (anyNeverAttempted ? "1" : "0") + " fresh=" +
-                         (freshBoot ? "1" : "0") + (anyNeverAttempted && !freshBoot ? " -> reboot" : " -> inline"));
-  }
-  if (anyNeverAttempted && !freshBoot) {
-    silentRestart();  // does not return
-  }
-
-  int progress = 0;
-  for (RecentBook& book : recentBooks) {
-    if (!book.coverBmpPath.empty()) {
-      std::string coverPath = UITheme::getCoverThumbPath(book.coverBmpPath, coverHeight);
-      // Bitmap::isValidCachedBmp (not a plain existence check) so a stale marker
-      // from a PRIOR failed attempt doesn't permanently block a retry once the
-      // underlying failure is fixed; CoverThumbs bounds those retries to once
-      // per boot so a genuinely coverless book doesn't re-attempt (and re-show
-      // the loading popup) on every Home entry.
-      if (!Bitmap::isValidCachedBmp(coverPath) && !CoverThumbs::wasAttemptedThisBoot(coverPath)) {
-        CoverThumbs::markAttempted(coverPath);
-        // If epub, try to load the metadata for title/author and cover
-        if (FsHelpers::hasEpubExtension(book.path)) {
-          Epub epub(book.path, "/.crosspoint");
-          // Skip loading css since we only need metadata here. Only generate if
-          // the metadata actually loaded (matching the My Books grid) --
-          // generateThumbBmp can't do anything without it.
-          bool loaded = epub.load(false, true);
-          bool built = false;
-          if (!loaded) {
-            // No metadata cache: the book was downloaded but never opened, or
-            // the user cleared the SD cache -- the confirmed "covers never come
-            // back until each book is reopened" case from /cover_diag_log.txt.
-            // Build it now: a one-time OPF/TOC indexing pass per book, behind
-            // the same loading popup the thumb conversion already shows.
-            if (!showingLoading) {
-              showingLoading = true;
-              popupRect = GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-            }
-            GUI.fillPopupProgress(renderer, popupRect, 10 + progress * (90 / recentBooks.size()));
-            loaded = built = epub.load(true, true);
-          }
-          bool generated = false;
-          if (loaded) {
-            // Try to generate thumbnail image for Continue Reading card
-            if (!showingLoading) {
-              showingLoading = true;
-              popupRect = GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-            }
-            GUI.fillPopupProgress(renderer, popupRect, 10 + progress * (90 / recentBooks.size()));
-            // Failure leaves book.coverBmpPath untouched (not cleared to "") --
-            // see the isValidCachedBmp comment above for why a retry must stay
-            // possible instead of being disabled forever.
-            generated = epub.generateThumbBmp(coverHeight);
-            coverRendered = false;
-            requestUpdate();
-          }
-          CoverThumbs::diagLog(std::string("HOME epub load=") + (loaded ? "1" : "0") + " built=" + (built ? "1" : "0") +
-                               " gen=" + (generated ? "1" : "0") + " " + book.path);
-        } else if (FsHelpers::hasXtcExtension(book.path)) {
-          // Handle XTC file
-          Xtc xtc(book.path, "/.crosspoint");
-          const bool loaded = xtc.load();
-          bool generated = false;
-          if (loaded) {
-            // Try to generate thumbnail image for Continue Reading card
-            if (!showingLoading) {
-              showingLoading = true;
-              popupRect = GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-            }
-            GUI.fillPopupProgress(renderer, popupRect, 10 + progress * (90 / recentBooks.size()));
-            generated = xtc.generateThumbBmp(coverHeight);
-            coverRendered = false;
-            requestUpdate();
-          }
-          CoverThumbs::diagLog(std::string("HOME xtc load=") + (loaded ? "1" : "0") +
-                               " gen=" + (generated ? "1" : "0") + " " + book.path);
-        }
-      }
-    }
-    progress++;
-  }
-
-  recentsLoaded = true;
-  recentsLoading = false;
 }
 
 void HomeActivity::onEnter() {
   Activity::onEnter();
 
-  // Drop entries whose files were deleted since the store was loaded, so the
-  // "+N" stack badge and stack-tile logic count only books that still exist.
   if (RECENT_BOOKS.pruneMissing() && !RECENT_BOOKS.saveToFile()) {
     LOG_ERR("HOME", "Failed to persist pruned recent books");
   }
+  loadRows();
 
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  loadRecentBooks(metrics.homeRecentBooksCount);
+  switch (initialMenuItem) {
+    case HomeMenuItem::SETTINGS_MENU:
+      selectorIndex = buttonIndex(Button::Settings);
+      break;
+    case HomeMenuItem::FILE_BROWSER:
+      selectorIndex = buttonIndex(Button::AllBooks);
+      break;
+    default:
+      selectorIndex = 0;
+      break;
+  }
 
-  const auto base = static_cast<int>(recentBooks.size());
-  selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem);
-
-  // If Back was held while this activity opened (typical when a Back press in
-  // another activity navigated here), ignore its release -- otherwise it would
-  // immediately re-open the most recent book (see loop()).
   lockNextBackRelease = mappedInput.isPressed(MappedInputManager::Button::Back);
-
   lastIdleWhitenMs = millis();
-
-  // Trigger first update
   requestUpdate();
 }
 
-void HomeActivity::onExit() {
-  Activity::onExit();
-
-  // Free the stored cover buffer if any
-  freeCoverBuffer();
+int HomeActivity::buttonsTop() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  return renderer.getScreenHeight() - metrics.buttonHintsHeight - kBottomGap - kButtonHeight;
 }
 
-bool HomeActivity::storeCoverBuffer() {
-  // render() must have already set the cover rect; without it we'd be back to
-  // cloning the whole framebuffer.
-  if (coverRectW <= 0 || coverRectH <= 0) return false;
-  freeCoverBuffer();
-  const size_t needed = renderer.getRegionByteSize(coverRectX, coverRectY, coverRectW, coverRectH);
-  if (needed == 0) return false;
-  coverBuffer = static_cast<uint8_t*>(malloc(needed));
-  if (!coverBuffer) {
-    LOG_ERR("HOME", "OOM: cover buffer (%u bytes)", (unsigned)needed);
-    return false;
-  }
-  coverBufferSize = needed;
-  if (!renderer.copyRegionToBuffer(coverRectX, coverRectY, coverRectW, coverRectH, coverBuffer, coverBufferSize)) {
-    free(coverBuffer);
-    coverBuffer = nullptr;
-    coverBufferSize = 0;
-    return false;
-  }
-  return true;
+int HomeActivity::visibleListRows() const {
+  const int space = buttonsTop() - (kStatusHeight + kPanelHeight + kPanelGap);
+  return std::clamp(space / kRowHeight, 0, kMaxListRows);
 }
 
-bool HomeActivity::restoreCoverBuffer() {
-  if (!coverBuffer || coverRectW <= 0 || coverRectH <= 0) return false;
-  return renderer.copyBufferToRegion(coverRectX, coverRectY, coverRectW, coverRectH, coverBuffer, coverBufferSize);
+Rect HomeActivity::itemRect(const int index) const {
+  const int width = renderer.getScreenWidth() - 2 * kMargin;
+  const int bookCount = static_cast<int>(rows.size());
+  if (index >= bookCount) {
+    const int slot = I18N.isRtl() ? kButtonCount - 1 - (index - bookCount) : index - bookCount;
+    const int buttonWidth = (width - (kButtonCount - 1) * kButtonGap) / kButtonCount;
+    return Rect{kMargin + slot * (buttonWidth + kButtonGap), buttonsTop(), buttonWidth, kButtonHeight};
+  }
+  if (index == 0) return Rect{kMargin, kStatusHeight, width, kPanelHeight};
+  return Rect{kMargin, kStatusHeight + kPanelHeight + kPanelGap + (index - 1) * kRowHeight, width, kRowHeight};
 }
 
-void HomeActivity::freeCoverBuffer() {
-  if (coverBuffer) {
-    free(coverBuffer);
-    coverBuffer = nullptr;
+int HomeActivity::itemAt(const int x, const int y) const {
+  for (int i = 0; i < itemCount(); i++) {
+    const Rect r = itemRect(i);
+    if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) return i;
   }
-  coverBufferSize = 0;
-  coverBufferStored = false;
+  return -1;
+}
+
+void HomeActivity::openQuran() {
+  if (MIDAD_APP_SETTINGS.quranEnabled == 0) {
+    MIDAD_APP_SETTINGS.quranEnabled = 1;
+    MIDAD_APP_SETTINGS.saveToFile();
+  }
+  if (!QuranBook::ensureExtracted() && !Storage.exists(QuranBook::PATH)) {
+    LOG_ERR("HOME", "Could not copy the Quran to the SD card");
+    return;
+  }
+  activityManager.goToReader(QuranBook::PATH);
+}
+
+void HomeActivity::activate(const int index) {
+  const int bookCount = static_cast<int>(rows.size());
+  if (index < bookCount) {
+    activityManager.goToReader(rows[index].path);
+    return;
+  }
+  switch (static_cast<Button>(index - bookCount)) {
+    case Button::AllBooks:
+      activityManager.goToFileBrowser("/");
+      break;
+    case Button::Quran:
+      openQuran();
+      break;
+    case Button::Settings:
+      activityManager.goToSettings();
+      break;
+  }
 }
 
 void HomeActivity::loop() {
-  // Anti-drift whitening: a static e-ink image slowly drifts gray over minutes
-  // even with the Sunlight Fading Fix ON (confirmed on-device by photo) -- the
-  // pigment relaxes regardless of the panel gate being powered down. A FAST
-  // redraw of identical content drives NO pixels (FAST only pushes changed
-  // ones), so the previous quiet-redraw version here did nothing for the
-  // fade. Full-drive the panel instead (HALF refresh, ~1.7s blink). Only
-  // fires after minutes of true idleness on this screen, never mid-use.
   constexpr unsigned long kIdleWhitenIntervalMs = 3UL * 60UL * 1000UL;
   if (millis() - lastIdleWhitenMs >= kIdleWhitenIntervalMs) {
     lastIdleWhitenMs = millis();
@@ -275,289 +159,178 @@ void HomeActivity::loop() {
     requestUpdate();
   }
 
-  // After the BLE long-press has fired, swallow input until Up is physically
-  // released (so the release doesn't ALSO act as a normal Up tap; re-arm only
-  // once the button is up) -- same pattern RecentBooksActivity's long-press-to-
-  // remove uses.
-  if (bleLongPressFired) {
-    if (!mappedInput.isPressed(MappedInputManager::Button::Up)) {
-      bleLongPressFired = false;
-    }
-    return;
-  }
-
-  // Hold Up (side button) anywhere on Home to open BLE pairing -- BLE-R2's second
-  // entry point (see BluetoothActivity's own header comment). BLE itself
-  // starts/stops via that screen's own onEnter()/onExit(), never here. Confirm is
-  // deliberately not used for this: it is Home's normal book/menu-item activation
-  // button, and a short tap on it must never risk being mistaken for the start of
-  // a long-press gesture.
-  //
-  // replaceActivity(), not startActivityForResult(): measured on real hardware
-  // (BLE-R2 correction 3) that push-based entry left Home fully resident on
-  // ActivityManager's stack -- onExit() never fires, so HomeActivity::coverBuffer
-  // (~42KB) stays allocated for BluetoothActivity's entire lifetime, and the
-  // radio's 70KB heap gate reliably failed to clear (measured: capped at ~62.6KB
-  // free vs. the gate's 71.7KB). replaceActivity() destroys this HomeActivity
-  // instance outright (onExit() -> freeCoverBuffer(), then the object is
-  // dropped) before BluetoothActivity ever enters, measured to reliably clear
-  // the gate with tens of KB to spare. Trade-off: replaceActivity() also clears
-  // the navigation stack, so Back from BluetoothActivity finds it empty and
-  // ActivityManager's existing pop-fallback (see loop()) recreates Home fresh --
-  // i.e. this shortcut always returns to Home, which is the desired behavior for
-  // a Home-launched shortcut. The Apps -> Midad BLE tile is deliberately NOT
-  // changed to match: that path already clears the gate reliably as-is (Apps
-  // itself has nothing comparable to Home's cover buffer retained), and
-  // push/pop there correctly returns to Apps, not Home.
-  if (mappedInput.isPressed(MappedInputManager::Button::Up) && mappedInput.getHeldTime() >= kBleLongPressMs) {
-    bleLongPressFired = true;
-    activityManager.replaceActivity(std::make_unique<BluetoothActivity>(renderer, mappedInput));
-    return;
-  }
-
-  const int menuCount = getMenuItemCount();
-  const auto& metrics = UITheme::getInstance().getMetrics();
-
-  // Shared by the Confirm-release path below and by the touch-tap paths further
-  // down (cover-row tap, menu-row tap): all three activate "whatever is
-  // currently selected" the same way.
-  auto activateSelection = [this] {
-    if (selectorIndex < recentBooks.size()) {
-      // The last recents tile becomes a "+N more" stack when the store holds more
-      // books than the row shows (see FouladTheme); confirming it opens the full
-      // Recent Books grid instead of silently opening one arbitrary book.
-      const int totalRecents = static_cast<int>(RECENT_BOOKS.getBooks().size());
-      const bool stackTile = selectorIndex == 3 && recentBooks.size() == 4 && totalRecents > 4;
-      if (stackTile) {
-        onRecentsOpen();
-      } else {
-        onSelectBook(recentBooks[selectorIndex].path);
-      }
-      return;
-    }
-    const int menuIndex = selectorIndex - static_cast<int>(recentBooks.size());
-    switch (indexToMenuItem(menuIndex)) {
-      case HomeMenuItem::FOULAD_EBOOKS:
-        // Signed out is not a separate destination: goToFouladEbooks() sends an
-        // unconfigured device straight to FouladQrLoginActivity, and a configured
-        // one to the catalog.
-        onFouladEbooksOpen();
-        break;
-      case HomeMenuItem::SETTINGS_MENU:
-        onSettingsOpen();
-        break;
-      case HomeMenuItem::APPS:
-        activityManager.goToApps();
-        break;
-      case HomeMenuItem::STATS:
-        onStatsOpen();
-        break;
-      default:
-        break;
-    }
+  const auto moveNext = [this] {
+    selectorIndex = ButtonNavigator::nextIndex(selectorIndex, itemCount());
+    requestUpdate();
   };
-
-  buttonNavigator.onNextPress([this, menuCount] {
-    selectorIndex = ButtonNavigator::nextIndex(selectorIndex, menuCount);
+  const auto movePrevious = [this] {
+    selectorIndex = ButtonNavigator::previousIndex(selectorIndex, itemCount());
     requestUpdate();
-  });
-  buttonNavigator.onPreviousPress([this, menuCount] {
-    selectorIndex = ButtonNavigator::previousIndex(selectorIndex, menuCount);
-    requestUpdate();
-  });
-  // Repeat-while-held scrolling is suppressed while the physical Up button
-  // specifically is down: Up doubles as Home's BLE-pairing long-press (see
-  // above), and NavNext/NavPrevious's continuous repeat firing during that
-  // ~1s hold would visibly scroll the menu out from under the user right
-  // before BLE launches. A single short tap still steps once via onNextPress/
-  // onPreviousPress above; only the repeat is gated.
-  if (!mappedInput.isPressed(MappedInputManager::Button::Up)) {
-    buttonNavigator.onNextContinuous([this, menuCount] {
-      selectorIndex = ButtonNavigator::nextIndex(selectorIndex, menuCount);
-      requestUpdate();
-    });
-    buttonNavigator.onPreviousContinuous([this, menuCount] {
-      selectorIndex = ButtonNavigator::previousIndex(selectorIndex, menuCount);
-      requestUpdate();
-    });
-  }
+  };
+  buttonNavigator.onNextPress(moveNext);
+  buttonNavigator.onPreviousPress(movePrevious);
+  buttonNavigator.onNextContinuous(moveNext);
+  buttonNavigator.onPreviousContinuous(movePrevious);
 
   const auto swipe = mappedInput.wasSwipe();
   if (swipe == MappedInputManager::SwipeDir::Up) {
-    selectorIndex = ButtonNavigator::nextIndex(selectorIndex, menuCount);
-    requestUpdate();
+    moveNext();
     return;
   }
   if (swipe == MappedInputManager::SwipeDir::Down) {
-    selectorIndex = ButtonNavigator::previousIndex(selectorIndex, menuCount);
-    requestUpdate();
+    movePrevious();
     return;
   }
 
-  // Back is otherwise unused on the home menu: open the most recently read
-  // book directly (recentBooks is most-recent-first and already pruned of
-  // files missing from the SD card).
+  // Back goes straight to the current book, wherever the selection is.
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     const bool locked = lockNextBackRelease;
     lockNextBackRelease = false;
-    if (!locked && !recentBooks.empty()) {
-      onSelectBook(recentBooks[0].path);
+    if (!locked && !rows.empty()) {
+      activate(0);
       return;
     }
   }
 
-  const int coverColumnCount = std::max(1, metrics.homeRecentBooksCount);
-  const int recentCount = std::min(static_cast<int>(recentBooks.size()), coverColumnCount);
-  const int coverColumnWidth = (renderer.getScreenWidth() - 2 * metrics.contentSidePadding) / coverColumnCount;
-  int touchedBook = -1;
-  const auto coverTouch = mappedInput.colTouch(touchedBook, metrics.contentSidePadding, coverColumnWidth, recentCount,
-                                               metrics.homeTopPadding,
-                                               metrics.homeTopPadding + metrics.homeCoverTileHeight, coverColumnWidth);
-  if (coverTouch != MappedInputManager::RowTouch::None) {
-    if (coverTouch == MappedInputManager::RowTouch::Down) {
-      if (selectorIndex != touchedBook) {
-        selectorIndex = touchedBook;
-        requestUpdate();
-      }
-    } else {
-      selectorIndex = touchedBook;
-      activateSelection();
-    }
-    return;
-  }
-
-  const int menuTop = metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset;
-  const int renderedMenuSelection =
-      metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size();
-  const int renderedMenuCount =
-      menuCount - (metrics.homeContinueReadingInMenu ? 0 : static_cast<int>(recentBooks.size()));
-  // Hit-test through the theme, not a fixed row grid: FouladTheme draws this
-  // as a horizontal icon bar (see FouladTheme::drawButtonMenu), and the touch
-  // grid must match whatever the active theme actually drew.
-  const Rect menuRect{0, menuTop, renderer.getScreenWidth(), renderer.getScreenHeight() - menuTop};
-  int menuButton = -1;
   int touchX = 0;
   int touchY = 0;
-  MappedInputManager::RowTouch menuTouch = MappedInputManager::RowTouch::None;
-  if (mappedInput.wasScreenTouchDown(touchX, touchY) &&
-      GUI.buttonMenuIndexFromPoint(renderer, menuRect, renderedMenuCount, touchX, touchY, menuButton)) {
-    menuTouch = MappedInputManager::RowTouch::Down;
-  } else if (mappedInput.wasScreenTapped(touchX, touchY) &&
-             GUI.buttonMenuIndexFromPoint(renderer, menuRect, renderedMenuCount, touchX, touchY, menuButton)) {
-    menuTouch = MappedInputManager::RowTouch::Tap;
-  }
-  if (menuTouch != MappedInputManager::RowTouch::None) {
-    const int touchedIndex =
-        metrics.homeContinueReadingInMenu ? menuButton : menuButton + static_cast<int>(recentBooks.size());
-    if (menuTouch == MappedInputManager::RowTouch::Down) {
-      if (selectorIndex != touchedIndex) {
-        selectorIndex = touchedIndex;
-        requestUpdate();
-      }
-    } else {
-      selectorIndex = touchedIndex;
-      activateSelection();
+  if (mappedInput.wasScreenTapped(touchX, touchY)) {
+    const int index = itemAt(touchX, touchY);
+    if (index >= 0) {
+      selectorIndex = index;
+      activate(index);
     }
     return;
   }
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    activateSelection();
+    activate(selectorIndex);
   }
+}
+
+// One line of text, ellipsized to the rect and mirrored under an RTL interface.
+void HomeActivity::drawLabel(const int fontId, const Rect& rect, const int y, const std::string& text, const bool black,
+                             const bool bold) const {
+  const auto style = bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+  const std::string line = renderer.truncatedText(fontId, text.c_str(), rect.width, style);
+  const int x = I18N.isRtl() ? rect.x + rect.width - renderer.getTextWidth(fontId, line.c_str(), style) : rect.x;
+  renderer.drawText(fontId, x, y, line.c_str(), black, style);
+  if (bold && ScriptDetector::containsArabic(line.c_str())) {
+    // No bold Arabic face ships in the firmware; a second pass 1px over reads as bold.
+    renderer.drawText(fontId, x + 1, y, line.c_str(), black, style);
+  }
+}
+
+void HomeActivity::drawStatusLine() const {
+  const bool rtl = I18N.isRtl();
+  const int width = renderer.getScreenWidth();
+  const bool showPercent = SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_BATTERY_PERCENTAGE::HIDE_ALWAYS;
+  constexpr int y = 12;
+  char time[9];
+  if (halClock.isAvailable() &&
+      halClock.formatTime(time, sizeof(time), SETTINGS.clockUtcOffsetQ, SETTINGS.clockFormat == 1)) {
+    const int x = rtl ? width - kMargin - renderer.getTextWidth(SMALL_FONT_ID, time) : kMargin;
+    renderer.drawText(SMALL_FONT_ID, x, y, time);
+  }
+  if (rtl) {
+    GUI.drawBatteryLeft(renderer, Rect{kMargin, y, kBatteryWidth, kBatteryHeight}, showPercent);
+  } else {
+    GUI.drawBatteryRight(renderer, Rect{width - kMargin - kBatteryWidth, y, kBatteryWidth, kBatteryHeight},
+                         showPercent);
+  }
+}
+
+void HomeActivity::drawCurrentBook(const Rect& rect, const bool selected) const {
+  const Row& book = rows[0];
+  const bool black = !selected;
+  if (selected) {
+    renderer.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, kCornerRadius, Color::Black);
+  } else {
+    renderer.drawRoundedRect(rect.x, rect.y, rect.width, rect.height, 2, kCornerRadius, true);
+  }
+
+  const Rect text{rect.x + kInset, rect.y, rect.width - 2 * kInset, rect.height};
+  drawLabel(UI_10_FONT_ID, text, rect.y + 12, tr(STR_CONTINUE_READING), black, false);
+  const bool arabic = ScriptDetector::containsArabic(book.title.c_str());
+  const int titleFont = arabic ? TAJAWAL_18_FONT_ID : LEXENDDECA_18_FONT_ID;
+  const std::string title = fitTitle(renderer, titleFont, book.title, text.width);
+  drawLabel(titleFont, text, rect.y + 62 - renderer.getLineHeight(titleFont) / 2, title, black, true);
+  drawLabel(UI_10_FONT_ID, text, rect.y + 90, book.author, black, false);
+
+  char percent[8];
+  snprintf(percent, sizeof(percent), "%d%%", book.percent);
+  const int percentWidth = renderer.getTextWidth(UI_10_FONT_ID, percent, EpdFontFamily::BOLD);
+  const int barWidth = text.width - kPercentWidth;
+  const int barY = rect.y + rect.height - 30;
+  const bool rtl = I18N.isRtl();
+  const int barX = rtl ? text.x + kPercentWidth : text.x;
+  renderer.drawRect(barX, barY, barWidth, kBarHeight, black);
+  const int fill = (barWidth - 4) * book.percent / 100;
+  if (fill > 0) {
+    renderer.fillRect(rtl ? barX + barWidth - 2 - fill : barX + 2, barY + 2, fill, kBarHeight - 4, black);
+  }
+  renderer.drawText(UI_10_FONT_ID, rtl ? text.x : text.x + text.width - percentWidth,
+                    barY + (kBarHeight - renderer.getLineHeight(UI_10_FONT_ID)) / 2, percent, black,
+                    EpdFontFamily::BOLD);
+}
+
+void HomeActivity::drawListRow(const Row& row, const Rect& rect, const bool selected) const {
+  const bool black = !selected;
+  const int x = rect.x + kInset;
+  const int width = rect.width - 2 * kInset;
+  if (selected) {
+    renderer.fillRoundedRect(rect.x, rect.y + 2, rect.width, rect.height - 4, kCornerRadius, Color::Black);
+  } else {
+    renderer.drawLine(x, rect.y + rect.height - 1, x + width, rect.y + rect.height - 1, true);
+  }
+
+  char percent[8];
+  snprintf(percent, sizeof(percent), "%d%%", row.percent);
+  const char* state = !row.started ? tr(STR_BOOK_NEW) : row.percent >= 100 ? tr(STR_DONE) : percent;
+  const int stateWidth = renderer.getTextWidth(UI_10_FONT_ID, state);
+  const bool rtl = I18N.isRtl();
+  renderer.drawText(UI_10_FONT_ID, rtl ? x : x + width - stateWidth, rect.y + 13, state, black);
+
+  const int titleWidth = width - std::max(stateWidth, kPercentWidth - 20) - 12;
+  drawLabel(UI_12_FONT_ID, Rect{rtl ? x + width - titleWidth : x, rect.y, titleWidth, rect.height}, rect.y + 9,
+            fitTitle(renderer, UI_12_FONT_ID, row.title, titleWidth), black, true);
+  drawLabel(UI_10_FONT_ID, Rect{x, rect.y, width, rect.height}, rect.y + 41, row.author, black, false);
 }
 
 void HomeActivity::render(RenderLock&&) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const auto pageWidth = renderer.getScreenWidth();
-  const auto pageHeight = renderer.getScreenHeight();
-
   renderer.clearScreen();
-  bool bufferRestored = coverBufferStored && restoreCoverBuffer();
+  drawStatusLine();
 
-  // No GUI.drawHeader here: the Foulad theme draws its own status line (clock /
-  // app name / battery) inside the cover tile. Drawing the standard header too
-  // duplicated the battery indicator at the top of the screen.
-
-  // Record the tile rect so storeCoverBuffer (called from the theme) knows
-  // which sub-region of the framebuffer to snapshot. ~16 KB in Portrait
-  // instead of the 48 KB full framebuffer the previous bind captured.
-  coverRectX = 0;
-  coverRectY = metrics.homeTopPadding;
-  coverRectW = pageWidth;
-  coverRectH = metrics.homeCoverTileHeight;
-
-  GUI.drawRecentBookCover(renderer, Rect{0, metrics.homeTopPadding, pageWidth, metrics.homeCoverTileHeight},
-                          recentBooks, selectorIndex, coverRendered, coverBufferStored, bufferRestored,
-                          std::bind(&HomeActivity::storeCoverBuffer, this));
-
-  // Order: eBooks, Stats, Files, Settings -- matches menuItemToIndex/indexToMenuItem.
-  // Short labels chosen to fit the bottom icon bar tiles. Recent Books has no
-  // menu entry anymore: the recents covers row (and its stacked +N tile, which
-  // opens the full grid) took over that job.
-  // Fixed, not login-dependent (user-specified). The slots used to swap on Foulad
-  // eBooks login state -- eBooks/Files in slot 0, Files/Update in slot 2 -- which
-  // moved two icons the moment an account was added or removed, and made eBooks
-  // undiscoverable to exactly the people who had not signed in yet. Signed out,
-  // eBooks now opens the QR sign-in (see loop()). Update keeps its permanent home
-  // under Settings > System, where it already lived for signed-in devices.
-  // Files gave up this slot to Apps and is now the first tile inside it. The apps
-  // themselves were the reason: every one of them was off by default and, once
-  // enabled, appeared inside My Books, so nobody could find them. Files is reached
-  // constantly but is one press deeper rather than invisible, which is the trade.
-  std::vector<const char*> menuItems = {tr(STR_EBOOKS), tr(STR_STATS), tr(STR_CAT_APPS), tr(STR_SETTINGS_TITLE)};
-  std::vector<UIIcon> menuIcons = {Library, Stats, Apps, Settings};
-
-  if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
-    // Insert Continue Reading at the top if enabled in theme
-    menuItems.insert(menuItems.begin(), tr(STR_CONTINUE_READING));
-    menuIcons.insert(menuIcons.begin(), Book);
-  }
-
-  GUI.drawButtonMenu(
-      renderer,
-      Rect{0, metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset, pageWidth,
-           pageHeight - (metrics.headerHeight + metrics.homeTopPadding + metrics.verticalSpacing +
-                         metrics.homeMenuTopOffset + metrics.buttonHintsHeight)},
-      static_cast<int>(menuItems.size()),
-      metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size(),
-      [&menuItems](int index) { return std::string(menuItems[index]); },
-      [&menuIcons](int index) { return menuIcons[index]; });
-
-  // No button-hints bar on the home screen (matching aalu): the icon menu is
-  // self-explanatory, and dropping the bar frees the bottom strip for the menu.
-
-  if (idleWhitenPending) {
-    // Idle anti-fade pass: full-drive every pixel (FAST would skip unchanged
-    // ones and leave the gray drift in place) -- see loop().
-    idleWhitenPending = false;
-    renderer.displayBuffer(HalDisplay::HALF_REFRESH);
+  const int bookCount = static_cast<int>(rows.size());
+  if (rows.empty()) {
+    renderer.drawCenteredText(UI_12_FONT_ID, kStatusHeight + 120, tr(STR_NO_OPEN_BOOK), true, EpdFontFamily::BOLD);
+    renderer.drawCenteredText(UI_10_FONT_ID, kStatusHeight + 160, tr(STR_START_READING));
   } else {
-    renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH
-                                                                   : HalDisplay::FAST_REFRESH);
+    drawCurrentBook(itemRect(0), selectorIndex == 0);
+    for (int i = 1; i < bookCount; i++) drawListRow(rows[i], itemRect(i), selectorIndex == i);
   }
 
-  if (!firstRenderDone) {
-    firstRenderDone = true;
-    requestUpdate();
-  } else if (!recentsLoaded && !recentsLoading) {
-    recentsLoading = true;
-    loadRecentCovers(metrics.homeCoverHeight);
+  const char* labels[kButtonCount] = {tr(STR_ALL_BOOKS), tr(STR_QURAN), tr(STR_SETTINGS_TITLE)};
+  for (int i = 0; i < kButtonCount; i++) {
+    const Rect r = itemRect(bookCount + i);
+    const bool selected = selectorIndex == bookCount + i;
+    if (selected) {
+      renderer.fillRoundedRect(r.x, r.y, r.width, r.height, kCornerRadius, Color::Black);
+    } else {
+      renderer.drawRoundedRect(r.x, r.y, r.width, r.height, 2, kCornerRadius, true);
+    }
+    const int labelWidth = renderer.getTextWidth(UI_12_FONT_ID, labels[i], EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, r.x + (r.width - labelWidth) / 2,
+                      r.y + (r.height - renderer.getLineHeight(UI_12_FONT_ID)) / 2, labels[i], !selected,
+                      EpdFontFamily::BOLD);
   }
-}
 
-void HomeActivity::onSelectBook(const std::string& path) { activityManager.goToReader(path); }
+  const auto hints =
+      mappedInput.mapLabels(rows.empty() ? "" : tr(STR_RESUME), tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+  GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
 
-void HomeActivity::onRecentsOpen() { activityManager.goToRecentBooks(); }
-
-void HomeActivity::onStatsOpen() {
-  startActivityForResult(std::make_unique<StatsActivity>(renderer, mappedInput), [](const ActivityResult&) {});
-}
-
-void HomeActivity::onSettingsOpen() { activityManager.goToSettings(); }
-
-void HomeActivity::onFouladEbooksOpen() {
-  // Reboot into the browser on a fresh heap (see SilentRestart.h): OPDS
-  // browsing from a fragmented session heap ended in OOM aborts on-device.
-  // Does not return.
-  silentRestartToFouladEbooks();
+  const bool fullRefresh = idleWhitenPending || (cleanInitialRefresh && !firstRenderDone);
+  idleWhitenPending = false;
+  firstRenderDone = true;
+  renderer.displayBuffer(fullRefresh ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
 }

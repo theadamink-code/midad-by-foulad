@@ -1,5 +1,6 @@
 #include "GfxRenderer.h"
 
+#include <ArabicMarkLayout.h>
 #include <ArabicShaper.h>
 #include <BidiUtils.h>
 #include <BuildScratch.h>
@@ -1601,60 +1602,27 @@ void GfxRenderer::drawArabicText(const int fontId, const int x, const int y, con
     }
     const auto cps = tatweelPx > 0 ? ArabicShaper::shapeTextWithKashida(text, kashidaExtraPx, tatweelPx, hasGlyphFn)
                                    : ArabicShaper::shapeText(text, hasGlyphFn);
-    int cursorX = x;
-    // Tracks the most recently drawn NON-mark glyph, as a fallback anchor for a
-    // diacritic whose forward lookahead (below) finds no base -- e.g. a mark that
-    // ends up as the very last codepoint in this call's visual order, with no
-    // following glyph at all (can happen at a word/line boundary depending on how
-    // upstream tokenization split the text). Mirrors the Latin/Hebrew combining-mark
-    // path elsewhere in this file, which always centers backward over the last-drawn
-    // base for exactly this reason.
-    int lastBaseCursorX = cursorX;
-    int lastBaseLeft = 0;
-    int lastBaseWidth = 0;
-    bool haveLastBase = false;
-    for (size_t i = 0; i < cps.size(); i++) {
-      const uint32_t cp = cps[i];
-      const EpdGlyph* glyph = font.getGlyph(cp, style);
+    // Marks are placed from the real glyph boxes (see ArabicMarkLayout.h), not at
+    // the single fixed height baked into the font, so they never touch a letter's
+    // dots, a neighbouring letter, or each other.
+    const int markGap = std::max(1, (font.getData(EpdFontFamily::REGULAR)->advanceY + 16) / 33);
+    const auto placed = ArabicShaper::layoutArabicMarks(cps, markGap, [&](const uint32_t cp) {
+      ArabicShaper::GlyphBox box;
+      if (const EpdGlyph* glyph = font.getGlyph(cp, style)) {
+        box.present = true;
+        box.left = glyph->left;
+        box.width = glyph->width;
+        box.top = glyph->top;
+        box.height = glyph->height;
+        box.advance = fp4::toPixel(glyph->advanceX);
+      }
+      return box;
+    });
+    for (const auto& item : placed) {
+      const EpdGlyph* glyph = font.getGlyph(item.cp, style);
       if (!glyph) continue;
-
-      // Diacritics carry zero advance and only a small natural bitmap_left -- true
-      // horizontal centering depends on the base letter's width, which varies letter
-      // to letter and can't be baked per-mark at font-conversion time. RTL visual
-      // reordering places each mark's base letter immediately AFTER it in draw order
-      // (skipping over any other marks stacked on the same base), the mirror image of
-      // the Latin/Hebrew combining-mark path elsewhere in this file (which centers
-      // over the PREVIOUS glyph, since there the base is drawn first). Without this
-      // lookahead, marks render at the joining gap before the next letter instead of
-      // over their own base -- tashkeel trailing after the word instead of on it.
-      const bool isMark = ArabicShaper::isArabicDiacritic(cp);
-      int drawX = cursorX;
-      if (isMark) {
-        size_t baseIdx = i + 1;
-        while (baseIdx < cps.size() && ArabicShaper::isArabicDiacritic(cps[baseIdx])) baseIdx++;
-        const combiningMark::Anchor anchor = combiningMark::anchorFor(cp);
-        if (baseIdx < cps.size()) {
-          if (const EpdGlyph* baseGlyph = font.getGlyph(cps[baseIdx], style)) {
-            drawX = combiningMark::anchorOver(anchor, cursorX, baseGlyph->left, baseGlyph->width, glyph->left,
-                                              glyph->width);
-          }
-        } else if (haveLastBase) {
-          // No base found ahead (this mark is the last glyph in the call) -- fall
-          // back to centering over the last-drawn base instead of the default,
-          // uncentered cursorX.
-          drawX = combiningMark::anchorOver(anchor, lastBaseCursorX, lastBaseLeft, lastBaseWidth, glyph->left,
-                                            glyph->width);
-        }
-      }
-
-      renderCharImpl<TextRotation::None>(*this, renderMode, font, cp, drawX, yPos, black, style);
-      if (!isMark) {
-        lastBaseCursorX = cursorX;
-        lastBaseLeft = glyph->left;
-        lastBaseWidth = glyph->width;
-        haveLastBase = true;
-      }
-      cursorX += fp4::toPixel(glyph->advanceX);
+      renderCharImpl<TextRotation::None>(*this, renderMode, font, item.cp, x + item.x - glyph->left,
+                                         yPos + glyph->top - item.top, black, style);
     }
   }
 }

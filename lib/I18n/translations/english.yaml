@@ -710,3 +710,6 @@ STR_RECENTS: "My Books"
 STR_RECENTS_PAGE_TITLE: "My Books & Apps"
 STR_EBOOKS: "Library"
 STR_FILES: "Files"
+
+STR_ALL_BOOKS: "All books"
+STR_BOOK_NEW: "New"
