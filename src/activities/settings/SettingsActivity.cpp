@@ -57,6 +57,8 @@ void SettingsActivity::rebuildSettingsLists() {
     // Holds are fixed in this build: right side dictionary, left side bookmarks,
     // Open footnotes (see EpubReaderActivity::handleHoldShortcuts).
     if (setting.nameId == StrId::STR_LONG_PRESS_MENU && !mappedInput.hasTouch()) continue;
+    // Updates come from the SD card, so there is no release channel to pick.
+    if (setting.nameId == StrId::STR_OTA_PRERELEASE) continue;
     if (setting.category == StrId::STR_CAT_DISPLAY) {
       displaySettings.push_back(setting);
     } else if (setting.category == StrId::STR_CAT_READER) {
@@ -85,7 +87,6 @@ void SettingsActivity::rebuildSettingsLists() {
   // Sync, so Debug Logging (the last row that function adds) keeps landing
   // right after KOReader Sync, matching prior behavior.
   appendMidadAppSettings(appsSettings);
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_WIFI_NETWORKS, SettingAction::Network));
   // OPDS Servers is deliberately not listed. Adding a catalog by hand means typing a
   // URL and credentials on an on-screen keyboard, and every catalog these devices
   // actually reach is reached by signing in -- so the row only ever offered a way to
@@ -110,17 +111,12 @@ void SettingsActivity::rebuildSettingsLists() {
                       hasFouladEbooksAccount
                           ? SettingInfo::Action(StrId::STR_FOULAD_EBOOKS_LOGOUT, SettingAction::FouladEbooksLogout)
                           : SettingInfo::Action(StrId::STR_FOULAD_EBOOKS_LOGIN, SettingAction::FouladEbooksLogin));
-  // User request: Browse Files / File Transfer are the two most-used System
-  // entries, so pin them to the very top regardless of everything else
-  // appended above -- inserted last (not where they'd naturally fall in the
-  // push_back order) so this stays correct even if more entries are added
-  // before this point later.
+  // Books, fonts and updates all arrive on the SD card, so the Wi-Fi rows (File
+  // Transfer, Wi-Fi Networks, Manage Fonts) are not listed. Browse Files is pinned
+  // to the top of System.
   systemSettings.insert(systemSettings.begin(),
-                        {SettingInfo::Action(StrId::STR_BROWSE_FILES, SettingAction::BrowseFiles),
-                         SettingInfo::Action(StrId::STR_FILE_TRANSFER, SettingAction::FileTransfer)});
-  // Reader list order (user-specified): Manage Fonts first (the most-used
-  // entry -- downloading/removing fonts from the Foulad eBooks store), then
-  // English Font, English Font Size, Arabic Font, Arabic Font Size, then the
+                        SettingInfo::Action(StrId::STR_BROWSE_FILES, SettingAction::BrowseFiles));
+  // Reader list order (user-specified): English Font, English Font Size, Arabic Font, Arabic Font Size, then the
   // rest. The base table supplies [English Font, English Font Size, Arabic
   // Font Size, ...]; insert "Arabic Font" at index 2 so the two Arabic
   // settings pair up in the same family-then-size order as the English pair.
@@ -128,8 +124,6 @@ void SettingsActivity::rebuildSettingsLists() {
   // the current font's name shows inline in the list -- see that function's
   // comment for why.
   readerSettings.insert(readerSettings.begin() + 2, buildArabicFontFamilySetting(&arabicFontSystem.registry()));
-  readerSettings.insert(readerSettings.begin(),
-                        SettingInfo::Action(StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts));
   readerSettings.push_back(SettingInfo::Action(StrId::STR_DICTIONARY, SettingAction::Dictionary));
   readerSettings.push_back(SettingInfo::Action(StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar));
 

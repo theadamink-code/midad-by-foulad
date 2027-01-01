@@ -120,9 +120,9 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
 // then orientation; everything else lives in the Settings tab.
 std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildReadingItems(const bool hasBookmarks) const {
   std::vector<MenuItem> items;
-  // Every row this can push, including the four conditional ones -- a short reserve here
+  // Every row this can push, including the conditional ones -- a short reserve here
   // means a reallocate-copy-free on a heap the reader has already loaded a book onto.
-  items.reserve(13);
+  items.reserve(12);
   // First, ahead of even the dictionary: cross-device sync is pressed every time
   // someone picks the book up after reading elsewhere, which is often. Shown only
   // when there is an account AND this book carries a catalog id -- the same
@@ -168,21 +168,13 @@ std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildReadi
     items.push_back({MenuAction::FRONTLIGHT, StrId::STR_FRONTLIGHT});
   }
   items.push_back({MenuAction::ROTATE_SCREEN, StrId::STR_ORIENTATION});
-  // Appended last rather than slotted in among the reading settings above: those have a
-  // settled order people reach for by position, and pushing them all down one row to make
-  // space is a worse cost than one extra row to scroll past. Gated on the same
-  // Settings -> Apps -> Pomodoro toggle that pins the My Books tile, so a device that
-  // doesn't use the feature sees no new row at all.
-  if (MIDAD_APP_SETTINGS.pomodoroEnabled) {
-    items.push_back({MenuAction::POMODORO, StrId::STR_POMODORO});
-  }
   return items;
 }
 
 std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildSettingsItems(
     const bool hasFootnotes) const {
   std::vector<MenuItem> items;
-  items.reserve(9);
+  items.reserve(7);
   if (hasFootnotes) {
     items.push_back({MenuAction::FOOTNOTES, StrId::STR_FOOTNOTES});
   }
@@ -190,17 +182,8 @@ std::vector<EpubReaderMenuActivity::MenuItem> EpubReaderMenuActivity::buildSetti
     items.push_back({MenuAction::LOOKUP_HISTORY, StrId::STR_LOOKUP_HISTORY});
   }
   items.push_back({MenuAction::GO_TO_PERCENT, StrId::STR_GO_TO_PERCENT});
-  items.push_back({MenuAction::AUTO_PAGE_TURN, StrId::STR_AUTO_TURN_PAGES_PER_MIN});
   items.push_back({MenuAction::RESET_BOOK_SETTINGS, StrId::STR_RESET_BOOK_SETTINGS});
   items.push_back({MenuAction::SCREENSHOT, StrId::STR_SCREENSHOT_BUTTON});
-  items.push_back({MenuAction::DISPLAY_QR, StrId::STR_DISPLAY_QR});
-  // KOReader sync stays in Settings, where it has always been. Midad's moved to
-  // the Reading tab and pinned first (user request): it is reached constantly,
-  // and a tab labelled Settings is the wrong place for something used every
-  // session. Named for where it goes either way -- repointing this row at Midad
-  // was rejected, since the two sync to different places and silently changing
-  // what a row someone relies on does reads as data loss.
-  items.push_back({MenuAction::SYNC, StrId::STR_SYNC_KOREADER});
   items.push_back({MenuAction::DELETE_CACHE, StrId::STR_DELETE_CACHE});
   items.push_back({MenuAction::GO_HOME, StrId::STR_GO_HOME_BUTTON});
   return items;

@@ -68,7 +68,8 @@ class FileBrowserActivity final : public UiListActivity {
   // (real filesystem entries) rather than prepended into it, so delete/
   // navigate logic never has to special-case a fake entry -- callers instead
   // add 1 to indices into `files` (see hasTransferRow()'s call sites).
-  bool hasTransferRow() const { return mode == Mode::Books && basepath == "/"; }
+  // Off in this build: files are copied straight to the SD card.
+  bool hasTransferRow() const { return false; }
 
  public:
   explicit FileBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string initialPath = "/",
