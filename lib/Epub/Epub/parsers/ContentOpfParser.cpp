@@ -125,8 +125,9 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
 
   if (self->state == IN_PACKAGE && xmlLocalNameEquals(name, "manifest")) {
     if (self->metadataOnly) {
-      // Everything wanted sits before the manifest; write() then reports the stop.
-      XML_StopParser(self->parser, XML_FALSE);
+      // The metadata normally comes first, so everything wanted has been seen and
+      // write() reports the stop. In a file with the manifest first, skip over it.
+      if (!self->title.empty()) XML_StopParser(self->parser, XML_FALSE);
       return;
     }
     self->state = IN_MANIFEST;

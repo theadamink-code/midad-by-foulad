@@ -187,7 +187,8 @@ bool BookLibrary::readNextTitle() {
   clip(title, MAX_TEXT);
   clip(author, MAX_TEXT);
   if (!title.empty()) it->title = std::move(title);
-  it->author = std::move(author);
+  // A failed retry keeps the author an earlier visit found.
+  if (!author.empty() || !it->readFailed) it->author = std::move(author);
   // Marked even when the book has no usable title, so it is not reopened every visit.
   it->titleRead = true;
   indexStale_ = true;
